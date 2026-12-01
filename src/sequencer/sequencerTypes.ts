@@ -74,9 +74,9 @@ export const MAX_RETURNS = 8;
  */
 export const MIN_TRACK_DELAY_MS = -100;
 export const MAX_TRACK_DELAY_MS = 100;
-/** Rows on the pads track: the SAMPLE page's pads (sampleTypes' PAD_COUNT, 128 since 1.480; a pad's index is its row). */
+/** Rows on the pads track: the SAMPLE page's pads (sampleTypes' PAD_COUNT, 96 since 1.937, 128 from 1.480; a pad's index is its row). */
 // A literal, so this light module needs no import of sampleTypes; sampleTypes.test.ts checks it equals PAD_COUNT.
-export const PAD_ROWS = 128;
+export const PAD_ROWS = 96;
 export const MIN_TEMPO = 40;
 export const MAX_TEMPO = 240;
 export const MIN_VOLUME_DB = -48;
@@ -432,6 +432,12 @@ interface SynthTrackBase extends TrackBase {
    * between its notes (keys, MIDI, clips) and its instrument. Absent: none.
    */
   midiFx?: MidiFx[];
+  /**
+   * 1.920: whether the name follows the instrument (`trackAutoName.ts`): `true` while it is the
+   * default "MIDI n" or a name taken from its instrument, `false` once the person renamed it; absent
+   * (songs before 1.920) automatic only for an instrument-less track still named "MIDI" / "MIDI n".
+   */
+  nameAuto?: boolean;
 }
 export interface AnalogTrack extends SynthTrackBase { engine: 'analog'; patch: SynthPatch }
 export interface WaveTrack extends SynthTrackBase { engine: 'wave'; patch: WavePatch }
@@ -1082,6 +1088,8 @@ export function defaultMidiTrack(n: number, id = newId('t'), colorIndex = n - 1)
   return {
     id, kind: 'synth', engine: 'none', name: `MIDI ${n}`, color: TRACK_COLORS[colorIndex % TRACK_COLORS.length]!,
     mute: false, solo: false, volume: 0, swing: 0, ...defaultMix(), patch: null, presetId: null, modified: false, arp: defaultArpState(),
+    // 1.920: its name follows the instrument that lands on it until the person renames it.
+    nameAuto: true,
   };
 }
 
@@ -1523,6 +1531,8 @@ function sanitiseTrackKnown(raw: unknown): Track | null {
     // Before 1.19 there was one arpeggiator (`synth.arp`); applySessionSnapshot copies it here first.
     arp: sanitiseArp(raw.arp),
     ...midiFxOf(raw.midiFx),
+    // 1.920: only a boolean is kept; absent stays absent (an older song's names never change on load).
+    ...(typeof raw.nameAuto === 'boolean' ? { nameAuto: raw.nameAuto } : {}),
   };
   // Before 1.6 every synth track was ANALOG.
   if (raw.engine === 'wave') return { ...synth, engine: 'wave', patch: sanitiseWavePatch(raw.patch) };

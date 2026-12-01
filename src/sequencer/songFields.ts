@@ -24,7 +24,7 @@ export const SONG_FIELDS = fieldsOf<SequencerState>()([
 export const TRACK_FIELDS = fieldsOf<Track>()([
   'id', 'name', 'color', 'mute', 'solo', 'volume', 'swing', 'pan', 'sends', 'fx', 'output', 'groupId', 'height',
   'delayMs', 'xfadeAssign', 'kind', 'folded', 'monitor', 'resample', 'estOut', 'frozen', 'midiFx', 'presetId',
-  'modified', 'arp', 'engine', 'patch', 'auditionTake',
+  'modified', 'arp', 'engine', 'patch', 'auditionTake', 'nameAuto',
 ] as const);
 
 export const FX_SLOT_FIELDS = fieldsOf<FxSlot>()(['id', 'type', 'on', 'params', 'keyTrackId', 'mod', 'est', 'rack'] as const);
