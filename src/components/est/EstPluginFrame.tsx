@@ -1,5 +1,5 @@
 import { frameAttended, frameCommitBudget, frameKeyGate, writeCost } from './frameCommitBudget';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { SHARED_SHIELD_WORDS, armShared, isSharedRecord, sharedArmed, shieldDrops, shieldKeyNow, subscribeSharedShield } from './sharedShield';
 import { noteEstInstanceFrame } from '../../audio/est/instanceState';
 import type { EstParam } from '../../audio/est/EstNode';
@@ -172,10 +172,22 @@ const sameTheme = (a: EstUiTheme, b: EstUiTheme) => a.bg === b.bg && a.fg === b.
  */
 export interface EstReadout { read: () => readonly EstParam[] | null; subscribe: (fn: () => void) => () => void }
 
+/**
+ * 1.941: the factor a page of `page` size is drawn at in a host of `host` size (`fit`): the largest
+ * that shows all of it (the window keeps its aspect as it is resized, so the page then fills it), and
+ * exactly 1 within half a percent of 1 (a window at its design size: crisp text, no resampling). An
+ * unmeasured host (0) draws it at 1. Pure: tests.
+ */
+export function estFrameFit(host: { w: number; h: number }, page: { w: number; h: number }): number {
+  if (!(host.w > 0 && host.h > 0 && page.w > 0 && page.h > 0)) return 1;
+  const k = Math.min(host.w / page.w, host.h / page.h);
+  return Math.abs(k - 1) < 0.005 ? 1 : Math.max(0.1, Math.min(8, k));
+}
+
 /** CLAP's read-only flag (clap/ext/params.h). */
 const READONLY = 8;
 
-export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, rate = null, meters = null, audio = null, readout = null, onBlocked = null, instance = null }: {
+export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, rate = null, meters = null, audio = null, readout = null, onBlocked = null, instance = null, fit = false }: {
   installed: EstInstalled; params: readonly EstParam[]; edit: EstEdit; origin: string; title: string;
   /** The UI page's address without a fragment (`uiUrlFor`); default the bundle's on the plugin origin. */
   uiUrl?: string | null;
@@ -191,6 +203,8 @@ export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, 
   onBlocked?: ((code: EstProbeCode) => void) | null;
   /** 1.663: the slot whose instance this frame shows: its fallback noted on the instance's record (instanceState.ts' `frame`), never its state. */
   instance?: { stripId: string; slotId: string } | null;
+  /** 1.941: scale the page to the host's room by one factor (`estFrameFit`): the DAW's windows. Off: drawn at its size (the plugin page, the STORE's detail, which size the room to it). */
+  fit?: boolean;
 }) {
   const ui = installed.manifest.ui!;
   // 1.795 (D-64): a shared plugin's window is shielded until the first press (sharedShield.ts): the host's
@@ -207,6 +221,7 @@ export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, 
   const [rejected, refuseOne] = useFloodCount();
   const [version, setVersion] = useState<EstUiVersion>(1);
   const [size, setSize] = useState({ w: ui.w, h: ui.h });
+  const hostSize = useHostSize(hostEl, fit);
   const page = uiUrl ?? bundleUiUrl(origin, installed.ref.hash, ui.path);
   // 1.413: the frame is the plugin origin's wrapper, which frames the page (see above).
   const wrap = useMemo(() => frameWrapUrl(page), [page]);
@@ -492,10 +507,19 @@ export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, 
     }
   }, [edit.values, params, nonce]);
 
+  // 1.941: `fit`, the DAW's windows: the page at its own size scaled by one factor to the host's room
+  // (`estFrameFit`), so a resized, remembered, maximised or popped-out window shows the whole plugin
+  // with no band beside it (until 1.941 it stayed at `ui.size`, centred in the room).
+  const k = fit && hostSize ? estFrameFit(hostSize, size) : 1;
+  const frameStyle = fit
+    ? { width: size.w, height: size.h, transform: k === 1 ? undefined : `scale(${k})`, transformOrigin: '0 0', visibility: revealed ? undefined : 'hidden' as const }
+    : { width: size.w, height: size.h, maxWidth: '100%', visibility: revealed ? undefined : 'hidden' as const };
   return (
-    <div ref={hostEl} className="relative flex min-h-0 flex-1 items-start justify-center overflow-auto bg-cyber-0" data-testid="est-frame-host" data-rejected={rejected} data-ui-version={version} data-shield={shieldKey ? (shielded ? 'on' : 'off') : undefined} data-dropped={shieldKey ? dropped : undefined}>
+    <div ref={hostEl} className={`relative flex min-h-0 flex-1 justify-center bg-cyber-0 ${fit ? 'items-center overflow-hidden' : 'items-start overflow-auto'}`} data-testid="est-frame-host" data-rejected={rejected} data-ui-version={version} data-shield={shieldKey ? (shielded ? 'on' : 'off') : undefined} data-dropped={shieldKey ? dropped : undefined}
+      data-fit={fit ? k.toFixed(3) : undefined}>
       {blocked ? <p role="note" className="p-4 text-sm" data-testid="est-frame-blocked" data-probe={blocked}>This plugin&apos;s own window needs the plugin site, which your network blocks. Sound and saving work as usual.</p> : src ? <>
       {!revealed && <p role="status" className="absolute p-4 text-[11px] text-muted-foreground" data-testid="est-frame-opening">Opening the plugin&apos;s own window…</p>}
+      <FitBox fit={fit} w={size.w * k} h={size.h * k}>
       <iframe
         key={attempt}
         ref={frame}
@@ -510,9 +534,15 @@ export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, 
         referrerPolicy="no-referrer"
         title={title}
         data-testid="est-frame"
+        // 1.945: what the camera's placeholder shows where it cannot picture this frame (src/lib/shotFrames.ts).
+        data-shot-kind="plugin"
+        data-shot-name={installed.manifest.name}
+        data-shot-plugin={installed.ref.id}
+        data-shot-hash={installed.ref.hash}
         className="block flex-none border-0 bg-cyber-0"
-        style={{ width: size.w, height: size.h, maxWidth: '100%', visibility: revealed ? undefined : 'hidden' }}
+        style={frameStyle}
       />
+      </FitBox>
       {shielded && shieldKey && (
         // 1.795 (D-64): the host's own layer over a shared plugin's frame until the first press. Transparent
         // over the plugin (it draws underneath), its words on a strip; a click or Enter lifts it.
@@ -528,4 +558,30 @@ export function EstPluginFrame({ installed, params, edit, origin, title, uiUrl, 
       )}</> : <p className="p-4 text-sm" data-testid="est-frame-unavailable">This plugin's own page is not on the plugin origin, so it cannot be shown.</p>}
     </div>
   );
+}
+
+/** 1.941: the scaled frame's box (its laid-out size is the page's times the factor; a transform does not change layout). */
+function FitBox({ fit, w, h, children }: { fit: boolean; w: number; h: number; children: ReactNode }) {
+  if (!fit) return <>{children}</>;
+  return <div className="relative flex-none overflow-hidden" style={{ width: w, height: h }} data-testid="est-frame-fit">{children}</div>;
+}
+
+/** 1.941: the host's room, measured as laid out (a popped-out window's in its popup's realm), for `fit`. */
+function useHostSize(ref: RefObject<HTMLElement | null>, on: boolean): { w: number; h: number } | null {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const read = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      setSize(s => (s && s.w === w && s.h === h ? s : { w, h }));
+    };
+    read();
+    const RO = (el.ownerDocument.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver as typeof ResizeObserver | undefined;
+    if (!RO) return;
+    const ro = new RO(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, on]);
+  return size;
 }
