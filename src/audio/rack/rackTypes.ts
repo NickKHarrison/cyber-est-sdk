@@ -514,10 +514,15 @@ export function macroParamMessages(patch: Pick<RackPatch, 'chains' | 'macros'>, 
 }
 
 /**
- * The key a chain's Random MIDI effect draws from for a note: the chain, the pitch and the time in
- * ms. The node is handed the same messages live and offline, so a render draws as playback did.
+ * The key a chain's Random MIDI effect draws from for a note: the chain, the pitch and (1.950.4) the
+ * note's place in the song, in ticks, which the transport and every render both carry (`beat` on
+ * the note's message), so a render draws as playback did. A note with no place (played by hand)
+ * keys on its time in ms, a different draw per press.
  */
-export const chainFxKey = (chainId: string, pitch: number, when: number): number => hash32(hashString(chainId), pitch, Math.round(Math.max(0, when) * 1000));
+export const chainFxKey = (chainId: string, pitch: number, when: number, beat?: number): number =>
+  typeof beat === 'number' && Number.isFinite(beat)
+    ? hash32(hashString(chainId), pitch, 0xbea7, Math.round(beat * 960))
+    : hash32(hashString(chainId), pitch, Math.round(Math.max(0, when) * 1000));
 
 /** A rack preset (1.371: Sounds → My racks): the rack's patch, sanitised as a song's. */
 export interface RackPresetBody { v: 1; rack: RackPatch }

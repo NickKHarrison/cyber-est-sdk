@@ -25,7 +25,7 @@
 export const SOURCE_EST_RULE = 'EST-B017';
 
 /** The one sentence a source `.est` is refused with, everywhere but Add a plugin file. */
-export const SOURCE_EST_WORDS = "This is a plugin's source. Add it with Add a plugin file first; then Save its .est file gives you one to share.";
+export const SOURCE_EST_WORDS = "This is a plugin's source. Add it with Make a plugin on Home first; then Save its .est file gives you one to share.";
 
 /** A WebAssembly module's name. @param {string} n */
 const isModule = (n) => /\.wasm$/i.test(n);

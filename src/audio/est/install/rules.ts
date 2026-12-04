@@ -98,8 +98,8 @@ export const EST_RULES: readonly EstRule[] = [
     'In EST 1.1 a preset in the index may name an `image`, a WebP file in the bundle of at most 64 KiB and 1024 × 1024 pixels (the Presets tab shows it), and an `author` in plain text (60 characters). A 1.0 bundle\'s presets have neither.',
     'Save the picture as `.webp` (at most 64 KiB, e.g. 256 × 256), put it in `presets/`, and name it by its path; or remove `image`.'),
   r('EST-B017', 'archive', 'A plugin\'s source, not a built bundle',
-    'The file is a plugin\'s source packed as a .est (a zip with an AssemblyScript source and no WebAssembly module), as a chat assistant writes one. Only Cyber\'s Add a plugin file builds a source .est; everywhere else a .est must be a built bundle, so a source one is refused and never compiled there.',
-    'Add it with Add a plugin file in Cyber, which builds it in your browser; then Save its .est file gives you a built one to share. With the kit, build the folder with `est pack`.'),
+    'The file is a plugin\'s source packed as a .est (a zip with an AssemblyScript source and no WebAssembly module), as a chat assistant writes one. Only Cyber\'s Make a plugin dialog builds a source .est; everywhere else a .est must be a built bundle, so a source one is refused and never compiled there.',
+    'Add it with Make a plugin on Cyber\'s Home, which builds it in your browser; then Save its .est file gives you a built one to share. With the kit, build the folder with `est pack`.'),
 
   // --- EST-M: the manifest ------------------------------------------------------------------
   r('EST-M001', 'manifest', 'est.json is not an EST 1 manifest',

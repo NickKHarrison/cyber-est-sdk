@@ -47,6 +47,7 @@
 // key (`EST_CHECK_PUBLIC_KEY`) and countersigns only a result that verifies, names the same hash and
 // the nonce it sent, and is fresh (`checkResultRefusal`).
 import { HIDDEN_OR_BLANK_RE } from './estHiddenText.mjs';
+import { verifyEd25519 } from './estEd25519.mjs';
 import { canonicalJson, fromBase64, keyIdOf, publicKeyBytes, REGISTRY_TIERS, REGISTRY_VERSION, sha256Hex, signedBytes } from './estRegistry.mjs';
 
 /** Display text never carries these (EST-14): the one rule, shared/estHiddenText.mjs, with order P's blank letters (P4-1). */
@@ -66,11 +67,6 @@ const DEVELOPER_ID_RE = /^dev-[0-9a-f]{10}$/;
  */
 const ASSIGNED_NS_RE = /^dev\.[0-9a-f]{10}$/;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const subtle = () => {
-  const s = globalThis.crypto?.subtle;
-  if (!s) throw new Error('this runtime cannot check signatures (no WebCrypto)');
-  return s;
-};
 
 /** The id prefix reserved to the owner key. */
 export const RESERVED_ID_PREFIX = 'org.cyber.';
@@ -426,8 +422,8 @@ async function verifyBytes(bytes, sig, pub) {
   const s = typeof sig === 'string' ? fromBase64(sig) : null;
   if (!s || s.length !== 64 || !(pub instanceof Uint8Array) || pub.length !== 32) return false;
   try {
-    const key = await subtle().importKey('raw', /** @type {any} */ (pub), { name: 'Ed25519' }, false, ['verify']);
-    return await subtle().verify({ name: 'Ed25519' }, key, /** @type {any} */ (s), /** @type {any} */ (bytes));
+    // 1.950.12: the one check, which leaves WebCrypto's Ed25519 for a large message (WebKit Linux's freeze).
+    return await verifyEd25519(pub, s, bytes);
   } catch { return false; }
 }
 

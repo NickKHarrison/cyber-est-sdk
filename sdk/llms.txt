@@ -4,7 +4,7 @@
 
 > The shortest path: `est new` (three questions), build it, `est dev` to hear it, then drop `dist/<id>-<version>.est` on Cyber (Home → EST PLUGINS → Add a plugin): no developer account, no key. Publishing on the EST Store is a later step: then the id must start with the person's `dev.<10 hex>` namespace (Settings → Plugins → Become a developer), in the browser (STORE → My plugins → Publish a version); `est demo` renders the store's demo clip. est.json's optional, recommended `"contact": { "email": … }` (or `est new --email`) is where Cyber emails the feature requests people send about the plugin: only an address the person gives, never made up (EST-M023). Read for-agents.md's "Easy to get wrong" (the 60 s tail, log knobs, the planar golden file, the sidechain).
 
-> A `.est` is a built bundle (its `module.wasm` inside). A zip of a plugin's source files with no module, as a chat assistant with file tools writes one and names `<name>.est`, is a **source `.est`**: only Cyber's Add a plugin file builds it, and `est validate` and every other reader refuse it (EST-B017). Hand a person a built `.est` (`est pack`), never a source one.
+> A `.est` is a built bundle (its `module.wasm` inside). A zip of a plugin's source files with no module, as a chat assistant with file tools writes one and names `<name>.est`, is a **source `.est`**: only Cyber's Make a plugin dialog builds it, and `est validate` and every other reader refuse it (EST-B017). Hand a person a built `.est` (`est pack`), never a source one.
 
 ## Docs
 

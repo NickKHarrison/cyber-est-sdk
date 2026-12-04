@@ -246,9 +246,9 @@ Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` m
 
 ### EST-B017: A plugin's source, not a built bundle
 
-**Error.** The file is a plugin's source packed as a .est (a zip with an AssemblyScript source and no WebAssembly module), as a chat assistant writes one. Only Cyber's Add a plugin file builds a source .est; everywhere else a .est must be a built bundle, so a source one is refused and never compiled there.
+**Error.** The file is a plugin's source packed as a .est (a zip with an AssemblyScript source and no WebAssembly module), as a chat assistant writes one. Only Cyber's Make a plugin dialog builds a source .est; everywhere else a .est must be a built bundle, so a source one is refused and never compiled there.
 
-**Fix:** Add it with Add a plugin file in Cyber, which builds it in your browser; then Save its .est file gives you a built one to share. With the kit, build the folder with `est pack`.
+**Fix:** Add it with Make a plugin on Cyber's Home, which builds it in your browser; then Save its .est file gives you a built one to share. With the kit, build the folder with `est pack`.
 
 ## Module (`EST-W`)
 

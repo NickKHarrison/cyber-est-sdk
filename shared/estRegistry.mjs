@@ -3,7 +3,7 @@
 // publish`), the app's server (its catalogue for the install limits, server/estRegistry.mjs) and the
 // client (`src/audio/est/install/registry.ts`). Pure: no DOM, no Node API; signatures are checked
 // with WebCrypto's Ed25519 (`globalThis.crypto.subtle`: Node 20+, Chromium 137+, Firefox 129+,
-// Safari 17+). Signing is the publisher's (Node's `crypto.sign`), never here.
+// Safari 17+), and a message of 16 KiB or more by RFC 8032 in `estEd25519.mjs` (1.950.12). Signing is the publisher's (Node's `crypto.sign`), never here.
 //
 // The files, under `/est/v1/` on the plugin origin:
 // - `index.json` (canonical JSON) and `index.sig` (`{ alg: 'ed25519', keyId, sig }`): the signed index
@@ -30,6 +30,7 @@
 
 import { sanitisePackIndex } from './storePack.mjs';
 import { sanitiseCommunityRoot } from './estCommunity.mjs';
+import { verifyEd25519 } from './estEd25519.mjs';
 
 /** The protocol's version (the `v1` in the path, `est: 1` in the files). */
 export const REGISTRY_VERSION = 1;
@@ -153,13 +154,13 @@ export async function verifySigned(kind, obj, sig, pub) {
   if (!s || s.length !== 64 || !(pub instanceof Uint8Array) || pub.length !== 32) return false;
   let data;
   try { data = signedBytes(kind, obj); } catch { return false; }
-  let key;
+  // 1.950.12: through the one check (`shared/estEd25519.mjs`), which leaves WebCrypto's Ed25519 for
+  // a message of 16 KiB or more: WebKit's Linux ports freeze on it at 64 KiB, and the index is ~105 KB.
   try {
-    key = await subtle().importKey('raw', src(pub), { name: 'Ed25519' }, false, ['verify']);
+    return await verifyEd25519(pub, s, data);
   } catch (err) {
     throw new Error(`this browser cannot check the registry's signature (Ed25519: ${err instanceof Error ? err.message : String(err)})`, { cause: err });
   }
-  return subtle().verify({ name: 'Ed25519' }, key, src(s), src(data));
 }
 
 /**
