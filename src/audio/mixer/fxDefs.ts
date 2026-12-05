@@ -36,6 +36,22 @@ export const SHAPER_STEPS = 16;
  * instrument's, an EST instrument's CLAP id too); `depth` −1…1, a share of the parameter's range.
  */
 export interface ModTarget { key: string; depth: number }
+
+/**
+ * 1.956: a strip's effects after their ids changed (a copy: Duplicate track, a paste, a track or chain
+ * preset): each modulator's `fx:<id>:<param>` target follows its device's new id (`ids`, old to new).
+ */
+export function withModIds(fx: readonly FxSlot[], ids: ReadonlyMap<string, string>): FxSlot[] {
+  return fx.map(f => {
+    if (!f.mod?.length) return f as FxSlot;
+    const mod = f.mod.map(m => {
+      const hit = /^fx:([^:]+):(.+)$/.exec(m.key);
+      const to = hit ? ids.get(hit[1]!) : undefined;
+      return to ? { ...m, key: `fx:${to}:${hit![2]!}` } : m;
+    });
+    return { ...f, mod };
+  });
+}
 const MOD_KEY_RE = /^(?:track:(?:volume|pan|send:[0-7])|fx:[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_.]{1,64}|synth:[A-Za-z0-9_.]{1,64})$/;
 
 /** A modulator's targets from anything: valid keys, once each, depths in range, at most MAX_MOD_TARGETS. */
