@@ -197,6 +197,24 @@ export function setPath<T>(obj: T, path: string, value: unknown): T {
   return copy as unknown as T;
 }
 
+/**
+ * `path` set to `value` in `obj` itself (an object, or an array kept an array, made where missing, as `setPath`
+ * would). The home-load release: only for a patch the caller has just made and owns (the defaults and the
+ * sanitisers), where `setPath`'s copy of every level for every parameter made the factory kits and presets a
+ * noticeable part of every load's start. Never on a patch someone else holds.
+ */
+export function putPath(obj: object, path: string, value: unknown): void {
+  const keys = path.split('.');
+  let o = obj as Record<string, unknown>;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i]!;
+    const next = o[k];
+    if (next === null || typeof next !== 'object') o[k] = {};
+    o = o[k] as Record<string, unknown>;
+  }
+  o[keys[keys.length - 1]!] = value;
+}
+
 /** A value clamped to a parameter's range (rounded when it is whole-number). */
 export function clampParam(p: SynthParam, v: unknown): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : p.default;
@@ -230,9 +248,8 @@ export function defaultSynthPatch(): SynthPatch {
     bendRange: 0,
     macros: defaultMacros(),
   };
-  let out = patch;
-  for (const p of SYNTH_PARAMS) out = setPath(out, p.path, p.default);
-  return out;
+  for (const p of SYNTH_PARAMS) putPath(patch, p.path, p.default);
+  return patch;
 }
 
 /** An unmapped macro. */
@@ -283,8 +300,8 @@ const num = (v: unknown, min: number, max: number, d: number, int = false) => {
 export function sanitiseSynthPatch(raw: unknown): SynthPatch {
   const d = defaultSynthPatch();
   const r = isObj(raw) ? raw : {};
-  let out: SynthPatch = d;
-  for (const p of SYNTH_PARAMS) out = setPath(out, p.path, clampParam(p, getPath(r, p.path)));
+  const out: SynthPatch = d;
+  for (const p of SYNTH_PARAMS) putPath(out, p.path, clampParam(p, getPath(r, p.path)));
   const rOsc = Array.isArray(r.osc) ? r.osc : [];
   out.osc = out.osc.map((o, i) => {
     const ro = isObj(rOsc[i]) ? rOsc[i] as Record<string, unknown> : {};

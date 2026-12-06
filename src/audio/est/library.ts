@@ -94,7 +94,8 @@ export interface EstInstalled {
   /** 'developer': loaded from localhost in developer mode, never shareable (security §8 tier 0). */
   /** 1.320 (DEV-B §4): `'studio'`, built in the Plugin Studio by this account: this device only, never offered to another account. */
   /** 1.794 (D-64): `'shared'`, a bundle this device holds because a project it opened names it (shared.ts): never in the library, never claimed. */
-  source: 'developer' | 'registry' | 'reference' | 'studio' | 'shared';
+  /** 1.966: `'post'`, added from a Community post whose maker lets people add it: never the account's own, removable, counted in its limits. */
+  source: 'developer' | 'registry' | 'reference' | 'studio' | 'shared' | 'post';
   installedAt: string;
   /** Whether the stored module is the metered build (D-30: always true once 2-D lands). */
   metered: boolean;

@@ -1,4 +1,4 @@
-import { clampParam, getPath, setPath, type SynthParam } from '../synth/synthTypes';
+import { clampParam, getPath, putPath, setPath, type SynthParam } from '../synth/synthTypes';
 
 /**
  * FM's patch (1.27, Cyber_FM_Plan.md): sine-family operators in one of forty algorithms (1.27's
@@ -259,11 +259,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
  */
 export function sanitiseFmPatch(raw: unknown): FmPatch {
   const r = isObj(raw) ? raw : {};
-  let out = defaultFmPatch();
+  const out = defaultFmPatch();
   // Absent operators take the defaults' on/level, so a partial preset still plays as written.
   for (const p of FM_PARAMS) {
     const v = getPath(r, p.path);
-    if (v !== undefined) out = setPath(out, p.path, clampParam(p, v));
+    if (v !== undefined) putPath(out, p.path, clampParam(p, v));
   }
   const ops = Array.isArray(r.ops) ? r.ops : [];
   out.ops = out.ops.map((o, i) => {

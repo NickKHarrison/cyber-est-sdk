@@ -1,4 +1,4 @@
-import { defaultFmPatch, sanitiseFmPatch, setFmValue, type FmPatch } from '../fm/fmTypes';
+import { defaultFmPatch, sanitiseFmPatch, type FmPatch } from '../fm/fmTypes';
 import { defaultSynthPatch, sanitiseSynthPatch, setPath, type SynthPatch } from '../synth/synthTypes';
 import { DRUM_PADS, emptyDrumKit, sanitiseDrumKit, type DrumKit, type DrumPad } from './drumTypes';
 import { CHIP_KIT_PADS } from './chipKit';
@@ -18,9 +18,11 @@ type Env = [number, number, number, number];
 
 /** An FM voice: every operator off but the ones named, polyphonic, four voices (1.565: exported for `padVoicePresets.ts`). */
 export function fm(changes: Record<string, unknown>, ops: Record<number, { level: number; env: Env; coarse?: number; freq?: number; wave?: string }>): FmPatch {
+  // Every change written first and the patch sanitised once (the sanitiser clamps each field alone, so this is
+  // the same patch as sanitising after each change, which made the factory kits ~0.1 s of every load's start).
   let p = defaultFmPatch();
-  for (let i = 0; i < 6; i++) p = setFmValue(p, `ops.${i}.on`, false);
-  p = setFmValue(p, 'voice.voices', 4);
+  for (let i = 0; i < 6; i++) p = setPath(p, `ops.${i}.on`, false);
+  p = setPath(p, 'voice.voices', 4);
   for (const [k, o] of Object.entries(ops)) {
     const i = Number(k);
     const [a, d, s, r] = o.env;
@@ -28,9 +30,9 @@ export function fm(changes: Record<string, unknown>, ops: Record<number, { level
       on: true, level: o.level, velocity: 0.3, coarse: o.coarse ?? 1, fixed: o.freq !== undefined, freq: o.freq ?? 440, wave: o.wave ?? 'sine',
       'env.attack': a, 'env.decay': d, 'env.sustain': s, 'env.release': r,
     };
-    for (const [path, v] of Object.entries(set)) p = setFmValue(p, `ops.${i}.${path}`, v);
+    for (const [path, v] of Object.entries(set)) p = setPath(p, `ops.${i}.${path}`, v);
   }
-  for (const [path, v] of Object.entries(changes)) p = setFmValue(p, path, v);
+  for (const [path, v] of Object.entries(changes)) p = setPath(p, path, v);
   return sanitiseFmPatch(p);
 }
 
