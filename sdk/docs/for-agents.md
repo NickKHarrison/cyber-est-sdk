@@ -294,6 +294,7 @@ THE SOUND (`assembly/index.ts`), in AssemblyScript: TypeScript's syntax, stricte
 - The id is `com.example.<name-in-kebab-case>` (lower case), the same in `new Descriptor(…)` and est.json, as is the version.
 - est.json may hold the maker's `"contact": { "email": "…" }` (optional, never shown: feature requests are emailed there), only with an address the person gave you (ask once); never make one up.
 - Never say the plugin was tested, measured or listened to: you cannot run it; Cyber checks it.
+- EST plugins are open: every file needed to rebuild the plugin goes in your answer. Its source is shared under the MIT licence unless I ask otherwise: add no licence text.
 <!-- agents:end prompt-rules -->
 
 <!-- agents:begin prompt-sound-kit -->

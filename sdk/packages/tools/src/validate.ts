@@ -21,6 +21,7 @@ import { loadMeter, nodeDeps } from './host';
 import { packDir, sha256 } from './pack.mjs';
 import { readProject } from './project';
 import { probeUi, type UiFinding } from './ui';
+import { hasSourceInside } from '../../../../shared/estSourceInside.mjs';
 
 export const TOOL_NAME = '@cyber-est/tools';
 export const TOOL_VERSION = '0.1.0';
@@ -107,7 +108,7 @@ const stepIndex = (r: EstRule) => EST_RULE_STEPS.indexOf(r.step);
  * as `pack`).
  */
 export async function validate(input: Uint8Array | { dir: string }, opts: ValidateOptions = {}): Promise<ValidationReport> {
-  const bytes = input instanceof Uint8Array ? input : packDir(input.dir, { module: opts.module ?? readProject(input.dir).wasm, license: opts.license }).bytes;
+  const bytes = input instanceof Uint8Array ? input : packDir(input.dir, { module: opts.module ?? readProject(input.dir).wasm, license: opts.license, source: true }).bytes;
   const at = (opts.now ?? (() => new Date()))().toISOString();
   const r = await checkBundle(bytes, { expectHash: null, seconds: opts.seconds, sampleRate: opts.sampleRate }, nodeDeps);
   const extra: ExtraChecks = {};
@@ -198,6 +199,13 @@ export function reportOf(bytes: Uint8Array, r: InstallCheck, at: string, extra: 
       continue;
     }
     // The validator's own checks.
+    // 1.1009: EST is open: a bundle with no source under `source/` is warned about, never refused.
+    if (rule.id === 'EST-B018') {
+      if (!bundle) { add(rule, 'skip', 'not reached: the bundle could not be read'); continue; }
+      if (hasSourceInside(bundle.files.keys())) add(rule, 'pass', '');
+      else add(rule, 'warn', 'the bundle carries no source code under source/', 'source/');
+      continue;
+    }
     if (rule.step === 'determinism') {
       if (!conformanceOk || !report) { add(rule, 'skip', 'not reached: the conformance run did not pass'); continue; }
       if (rule.id === 'EST-C018') { if (report.deterministic) add(rule, 'pass', ''); else add(rule, 'fail', 'two runs of the same signal and events gave different output', 'phase:process'); continue; }

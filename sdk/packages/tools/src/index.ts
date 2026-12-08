@@ -4,7 +4,7 @@
  * command line over it.
  *
  * - `validate(bytes | { dir }, opts) → ValidationReport` (`validation.json`);
- * - `pack(dir, opts) → { bytes, hash, manifest, files }`: a plugin folder's canonical `.est`;
+ * - `pack(dir, opts) → { bytes, hash, manifest, files }`: a plugin folder's canonical `.est` (1.1009: its source inside);
  * - `inspect(bytes, { meter })`: the manifest, the files and the module;
  * - `render(bytes, spec)`, and the golden renders (`renderGoldenBundle`, `compareGolden`,
  *   `goldenBytes`; 4-B's format, `sdk/testing/golden.ts`): renders on the conformance host;
@@ -36,7 +36,7 @@ export type { AddCheckReport, AddFinding, AddCheckId, AddSeverity } from '../../
 export { findingWords, messageForAi as addChecksMessageForAi } from '../../../../src/audio/est/review/addCheckWords';
 export { probeUi } from './ui';
 export type { UiFinding } from './ui';
-export { packBundle, packDir, readPluginDir, storedZip, sha256, crc32, EST_UI_SCRIPT, EST_UI_DIST } from './pack.mjs';
+export { packBundle, packDir, readPluginDir, readSourceFiles, storedZip, sha256, crc32, EST_UI_SCRIPT, EST_UI_DIST } from './pack.mjs';
 export { EST_RULES, EST_RULES_VERSION, EST_BLOCK_BUDGET_US, EST_UI_MAX_BYTES, estRule } from '../../../../src/audio/est/install/rules';
 /** 1.918: est.json's optional contact address shape (EST-M023), for `est new --email`. */
 export { EST_CONTACT_EMAIL_RE } from '../../../../src/audio/est/install/bundle';
@@ -60,9 +60,15 @@ export interface PackOptions {
   license?: string;
   /** @cyber-est/ui's compiled script, when the UI uses it (default: 4-C's build in this repository). */
   estUi?: string;
+  /**
+   * 1.1009 (EST is an open format): the folder's source goes inside under `source/` with its note
+   * (shared/estSourceInside.mjs). On by default, as `est pack` always does; only the repository's own
+   * rebuilds of shipped bundles pass false.
+   */
+  source?: boolean;
 }
 
 /** Pack a plugin folder into its canonical `.est` (it does not build: `est pack` builds first). */
 export function pack(dir: string, opts: PackOptions = {}): { bytes: Uint8Array; hash: string; manifest: Record<string, unknown>; files: Record<string, Uint8Array> } {
-  return packDir(dir, { module: opts.module ?? readProject(dir).wasm, license: opts.license, estUi: opts.estUi });
+  return packDir(dir, { module: opts.module ?? readProject(dir).wasm, license: opts.license, estUi: opts.estUi, source: opts.source ?? true });
 }

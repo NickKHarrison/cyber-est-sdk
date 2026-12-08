@@ -4,7 +4,7 @@
 
 Every check `est validate` runs has a stable id. `validation.json` names the id of each check with its status (`pass`, `fail`, `warn`, `skip`), a message, the fix and where it applies; Cyber's install refusal names the same id, because the validator is Cyber's install code. Look an id up here for the explanation.
 
-Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` makes), 109 rules.
+Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` makes), 110 rules.
 
 ## Manifest (`EST-M`)
 
@@ -249,6 +249,12 @@ Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` m
 **Error.** The file is a plugin's source packed as a .est (a zip with an AssemblyScript source and no WebAssembly module), as a chat assistant writes one. Only Cyber's Make a plugin dialog builds a source .est; everywhere else a .est must be a built bundle, so a source one is refused and never compiled there.
 
 **Fix:** Add it with Make a plugin on Cyber's Home, which builds it in your browser; then Save its .est file gives you a built one to share. With the kit, build the folder with `est pack`.
+
+### EST-B018: No source inside
+
+**Warning.** EST is an open format (1.1009): a .est carries the source it was built from under `source/` (each file listed and hashed in est.json's `assets`, with a note on how to rebuild it, `source/BUILD.md`), so anyone can keep developing the plugin. This bundle has no source code under `source/`. A warning only: a bundle without its source still installs and plays, and every file made before 1.1009 keeps working.
+
+**Fix:** Save it from Cyber with Save its .est file, which puts its source inside; with the kit, `est pack` does too from the kit that brings this rule (a large file it should leave out goes in the folder's `.estignore`).
 
 ## Module (`EST-W`)
 

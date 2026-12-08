@@ -43,6 +43,7 @@ THE SOUND (`assembly/index.ts`), in AssemblyScript: TypeScript's syntax, stricte
 - The id is `com.example.<name-in-kebab-case>` (lower case), the same in `new Descriptor(…)` and est.json, as is the version.
 - est.json may hold the maker's `"contact": { "email": "…" }` (optional, never shown: feature requests are emailed there), only with an address the person gave you (ask once); never make one up.
 - Never say the plugin was tested, measured or listened to: you cannot run it; Cyber checks it.
+- EST plugins are open: every file needed to rebuild the plugin goes in your answer. Its source is shared under the MIT licence unless I ask otherwise: add no licence text.
 
 THE WINDOW (`ui/index.html`, `ui/style.css`, `ui/ui.js`), from Cyber's window kit: you place and style the elements below and each connects itself to its parameter, both ways. Design a real panel for THIS plugin, its own layout, theme and colours, not the example's look. It runs in a locked sandbox:
 - Exactly these three text files (`ui/ui.js` may be one comment line). No images, web fonts, internet or links. No code in the HTML (no inline `<script>`, no `onclick=`), no `type="module"`, `fetch`, storage, sound or notes: an instrument's keys are Cyber's.

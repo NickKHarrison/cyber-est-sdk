@@ -20,6 +20,7 @@
  */
 import { BoundedZip, BoundedZipError, type BoundedZipLimits } from '../../../lib/boundedZip';
 import { isSourceEstNames } from '../../../../shared/estSourceEst.mjs';
+import { isKeptLicencePath } from '../../../../shared/estSourceInside.mjs';
 
 /** What one drop or paste may hold. A plugin's sources are small: these are far above any real one and far below a bomb. */
 export const VIBE_CAPS = Object.freeze({
@@ -325,6 +326,8 @@ export function tidyPaths(src: VibeSource): VibeSource {
   for (const [p, b] of entries) {
     const lower = p.toLowerCase();
     if (lower === 'est.json') { put(MANIFEST, b); continue; }
+    // 1.1010: the source's own licence at its root (LICENSE, COPYING…) is kept as it is, never overwritten.
+    if (isKeptLicencePath(p)) { put(p, b); continue; }
     if (p.startsWith('assembly/') || p.startsWith('ui/') || p.startsWith('presets/')) {
       // A lone source file under assembly/ with another name is the plugin's code.
       if (!hasIndex && /^assembly\/[^/]+\.ts$/i.test(p) && entries.filter(([q]) => /^assembly\/[^/]+\.ts$/i.test(q)).length === 1) { put(INDEX, b); moved.push(`${p} → ${INDEX}`); continue; }

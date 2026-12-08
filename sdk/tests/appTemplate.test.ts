@@ -156,6 +156,6 @@ describe('EST-U005 (1.335)', () => {
     expect(failing).toHaveLength(2); // the module script (with its crossorigin) and the module preload
     expect(failing.map(c => c.message).join('\n')).toMatch(/a module script[\s\S]*a module preload|a module preload[\s\S]*a module script/);
     expect(failing[0]!.fix).toMatch(/classic script/);
-    expect(v.checks.filter(c => c.status === 'warn' && c.rule !== 'EST-P001')).toEqual([]);
+    expect(v.checks.filter(c => c.status === 'warn' && c.rule !== 'EST-P001' && c.rule !== 'EST-B018')).toEqual([]); // 1.1009: EST-B018, a fixture packed without its source
   }, 60_000);
 });

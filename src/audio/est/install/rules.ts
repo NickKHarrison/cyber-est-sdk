@@ -21,7 +21,7 @@
  * is stricter than the install, never looser).
  */
 
-export const EST_RULES_VERSION = '1.9.0';
+export const EST_RULES_VERSION = '1.10.0';
 
 export type EstRuleSeverity = 'error' | 'warning';
 export type EstRuleStep = 'archive' | 'manifest' | 'files' | 'module' | 'presets' | 'expect' | 'meter' | 'conformance' | 'determinism' | 'behaviour' | 'ui' | 'performance';
@@ -100,6 +100,9 @@ export const EST_RULES: readonly EstRule[] = [
   r('EST-B017', 'archive', 'A plugin\'s source, not a built bundle',
     'The file is a plugin\'s source packed as a .est (a zip with an AssemblyScript source and no WebAssembly module), as a chat assistant writes one. Only Cyber\'s Make a plugin dialog builds a source .est; everywhere else a .est must be a built bundle, so a source one is refused and never compiled there.',
     'Add it with Make a plugin on Cyber\'s Home, which builds it in your browser; then Save its .est file gives you a built one to share. With the kit, build the folder with `est pack`.'),
+  r('EST-B018', 'files', 'No source inside',
+    'EST is an open format (1.1009): a .est carries the source it was built from under `source/` (each file listed and hashed in est.json\'s `assets`, with a note on how to rebuild it, `source/BUILD.md`), so anyone can keep developing the plugin. This bundle has no source code under `source/`. A warning only: a bundle without its source still installs and plays, and every file made before 1.1009 keeps working.',
+    'Save it from Cyber with Save its .est file, which puts its source inside; with the kit, `est pack` does too from the kit that brings this rule (a large file it should leave out goes in the folder\'s `.estignore`).', 'warning', false),
 
   // --- EST-M: the manifest ------------------------------------------------------------------
   r('EST-M001', 'manifest', 'est.json is not an EST 1 manifest',

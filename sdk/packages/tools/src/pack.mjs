@@ -13,9 +13,10 @@
  * `assets` (every other file, each hashed), so a plugin's source manifest leaves them out.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { EST_UI_FILE, referencesEstUi, withEstUi } from '../../ui/copyRule.mjs';
+import { SOURCE_DIR, SOURCE_FOLDER_LIMITS, SOURCE_IGNORE_FILE, SOURCE_LICENCE, SOURCE_LICENCE_NAME, SOURCE_NOTE, folderPathIncluded, ignoreMatcher, isGeneratedSampleTable, licenceFileOf, sourceNote, withSourceLicence } from '../../../../shared/estSourceInside.mjs';
 
 /** @param {Uint8Array} bytes */
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -162,9 +163,11 @@ export const EST_UI_DIST = EST_UI_FILE;
  *   @cyber-est/ui's compiled script from `opts.estUi` or `EST_UI_DIST` as `ui/est-ui.js`, replacing any
  *   copy the sources had: `withEstUi`, 4-C's copy rule in `sdk/packages/ui/copyRule.mjs`);
  * - `presets/**` when it has `presets` (spec §6);
- * - `LICENSE` from `dir`, else `opts.license` (a path) when it exists.
+ * - `LICENSE` from `dir`, else `opts.license` (a path) when it exists;
+ * - with `opts.source` (1.1009: what `est pack` does, EST being open), the folder's source under
+ *   `source/` (`readSourceFiles`). The repository's own scripts that rebuild shipped bundles leave it off.
  * @param {string} dir
- * @param {{ module?: string, license?: string, estUi?: string }} [opts]
+ * @param {{ module?: string, license?: string, estUi?: string, source?: boolean }} [opts]
  * @returns {{ manifest: Record<string, any>, files: Record<string, Uint8Array> }}
  */
 export function readPluginDir(dir, opts = {}) {
@@ -192,13 +195,77 @@ export function readPluginDir(dir, opts = {}) {
   }
   const license = [join(dir, 'LICENSE'), opts.license].find(f => f && existsSync(f));
   if (license) files.LICENSE = new Uint8Array(readFileSync(license));
+  if (opts.source) Object.assign(files, readSourceFiles(dir));
   return { manifest, files };
+}
+
+const TEXT_FILE = /\.(json|ts|rs|c|cc|cpp|cxx|h|hpp|toml|html?|css|js|mjs|cjs|svg|txt|md|yml|yaml|lock)$|^(LICEN[CS]E|COPYING|UNLICENSE|\.gitignore|\.estignore)$/i;
+const MiB = 1024 * 1024;
+
+/**
+ * 1.1009 (EST is an open format, shared/estSourceInside.mjs): **a plugin folder's source as it goes
+ * inside its `.est`**, at `source/<path>` with the source note `source/BUILD.md`: every file of the folder
+ * but what the shared rule leaves out (build output, lock files, built bundles and modules, golden
+ * renders, Cyber's `ui/est-ui.js`, dot-files but `.gitignore`), what the folder's own `.gitignore` and
+ * `.estignore` name, and a sampler's generated sample table when `tools/embed-samples.mjs` is there to
+ * make it again. Throws in words past `SOURCE_FOLDER_LIMITS`, naming the largest files. 1.1010: a folder
+ * with no licence file at its root (LICENSE, LICENCE, COPYING…) gets `source/LICENSE`, MIT, naming est.json's
+ * vendor (`withSourceLicence`); the folder's own licence is kept as it is.
+ * @param {string} dir
+ * @returns {Record<string, Uint8Array>}
+ */
+export function readSourceFiles(dir) {
+  const ignores = ['.gitignore', SOURCE_IGNORE_FILE].map(f => join(dir, f)).filter(f => existsSync(f)).map(f => readFileSync(f, 'utf8'));
+  const ignored = ignoreMatcher(ignores);
+  /** @type {string[]} */
+  const all = [];
+  const visit = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      const rel = relative(dir, p).split('\\').join('/');
+      const st = lstatSync(p); // a link is never followed (out of the folder, or round in a loop)
+      if (st.isDirectory()) {
+        // A folder the rule or the ignore lists leave out is never walked (node_modules, target/).
+        if (!folderPathIncluded(`${rel}/x`) || ignored(`${rel}/x`)) continue;
+        visit(p);
+      } else if (st.isFile() && folderPathIncluded(rel) && !ignored(rel)) all.push(rel);
+    }
+  };
+  visit(dir);
+  const paths = new Set(all);
+  /** @type {Record<string, Uint8Array>} */
+  const files = {};
+  /** @type {Record<string, string>} */
+  const texts = {};
+  const binaries = [];
+  const dec = new TextDecoder('utf-8', { fatal: true });
+  for (const rel of all) {
+    const bytes = new Uint8Array(readFileSync(join(dir, rel)));
+    let text = null;
+    if (TEXT_FILE.test(rel.split('/').pop() ?? '')) { try { text = dec.decode(bytes); } catch { text = null; } }
+    if (text !== null && isGeneratedSampleTable(rel, text.slice(0, text.indexOf('\n') >>> 0), paths)) continue;
+    files[`${SOURCE_DIR}${rel}`] = bytes;
+    if (text !== null) texts[rel] = text; else binaries.push(rel);
+  }
+  const count = Object.keys(files).length;
+  const total = Object.values(files).reduce((n, b) => n + b.length, 0);
+  // What Cyber adds: the note, and a licence when the folder has none (1.1010).
+  const added = licenceFileOf(all) ? 1 : 2;
+  if (count + added > SOURCE_FOLDER_LIMITS.files || total > SOURCE_FOLDER_LIMITS.bytes) {
+    const big = Object.entries(files).sort((a, b) => b[1].length - a[1].length).slice(0, 5).map(([p, b]) => `${p.slice(SOURCE_DIR.length)} (${(b.length / MiB).toFixed(1)} MB)`);
+    throw new Error(`the plugin's source is ${count} files and ${(total / MiB).toFixed(1)} MB, over what goes inside a .est (${SOURCE_FOLDER_LIMITS.files - added} files, ${SOURCE_FOLDER_LIMITS.bytes / MiB} MB). The largest: ${big.join(', ')}. Name what is not needed to rebuild it in ${SOURCE_IGNORE_FILE} (one path or pattern a line, as .gitignore).`);
+  }
+  const licensed = withSourceLicence(texts, binaries);
+  const licence = licensed[SOURCE_LICENCE_NAME];
+  if (licensed !== texts && licence !== undefined) files[SOURCE_LICENCE] = new TextEncoder().encode(licence);
+  files[SOURCE_NOTE] = new TextEncoder().encode(sourceNote(licensed, binaries));
+  return files;
 }
 
 /**
  * Pack a plugin folder (`readPluginDir`, then `packBundle`).
  * @param {string} dir
- * @param {{ module?: string, license?: string, estUi?: string }} [opts]
+ * @param {{ module?: string, license?: string, estUi?: string, source?: boolean }} [opts]
  * @returns {Packed}
  */
 export function packDir(dir, opts = {}) {

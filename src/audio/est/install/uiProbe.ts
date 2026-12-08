@@ -186,6 +186,8 @@ export function probeUi(uiPath: string, files: ReadonlyMap<string, Uint8Array>):
     const r = resolveIn(from, u);
     if (!r) return;
     if ('outside' in r) { out.push({ rule: 'EST-U003', message: `${from} uses ${r.outside} (a UI URL must be relative, inside the bundle)`, where: from }); return; }
+    // 1.1009: the plugin's source (`source/`, shared/estSourceInside.mjs) is read as text, never part of its window.
+    if (r.path.startsWith('source/')) { out.push({ rule: 'EST-U003', message: `${from} refers to ${u}, a file of the plugin's source (source/ is never part of the window: copy the file into ui/)`, where: from }); return; }
     if (!files.has(r.path)) out.push({ rule: 'EST-U003', message: `${from} refers to ${u}, which is not in the bundle (${r.path})`, where: from });
   };
   const scanScript = (from: string, src: string) => {
@@ -211,7 +213,8 @@ export function probeUi(uiPath: string, files: ReadonlyMap<string, Uint8Array>):
   };
   scanHtml(uiPath, html);
   scanModules(uiPath, html);
-  const others = [...files.keys()].filter(p => p !== uiPath && p !== 'est.json' && TEXT.test(p)).sort();
+  // The source under `source/` (1.1009) is never served as a window or run: not probed as one (a window that refers into it is EST-U003 above).
+  const others = [...files.keys()].filter(p => p !== uiPath && p !== 'est.json' && !p.startsWith('source/') && TEXT.test(p)).sort();
   for (const p of others) {
     const src = text(files.get(p)!);
     if (src === null) continue;

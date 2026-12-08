@@ -168,6 +168,8 @@ export function portPlan(scan: PortScan, p: Ported): string {
     '',
     'Port only code you wrote, or code whose licence lets you (MIT, BSD, zlib, Apache-2.0, ISC, public domain). Never port a commercial plugin\'s code or use its name.',
     scan.licences.length ? `Licences seen in the original: ${scan.licences.slice(0, 8).map(l => mdCode(l, 80)).join(', ')}. Read them.` : 'No licence file was seen in the original: make sure the code is yours to port.',
+    // 1.1010: an EST plugin's source goes inside its .est, so code that may not be the person's to share is named.
+    ...(scan.thirdParty.length ? ['', `EST plugins are open: \`est pack\` puts this folder's source inside the plugin's .est. Code that may not allow that: ${scan.thirdParty.map(t => `${t.kind === 'library' ? 'a bundled library in' : t.kind === 'licence' ? 'a folder with its own licence file,' : `a file whose header names the ${md(t.licence ?? 'GPL', 40)} licence,`} ${mdCode(t.path, 80)}`).join('; ')}. Check those licences, or name what may not go inside in \`.estignore\`.`] : []),
     '',
     '## What was found',
     '',

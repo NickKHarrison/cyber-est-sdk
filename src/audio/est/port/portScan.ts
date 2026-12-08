@@ -133,6 +133,63 @@ export interface PortScan {
   std: string; stdSeen: { file: string; line: number; text: string } | null;
   /** The files to copy into the new folder (paths in the tree), in order. */
   copy: string[];
+  /** 1.1010: code in the tree that may not be the person's own to share (`thirdPartyOf`). */
+  thirdParty: PortThirdParty[];
+}
+
+/**
+ * 1.1010 (EST is open: a new plugin's source goes inside its `.est`): **code in the tree that may not be the
+ * person's to share**, found by text and path only (nothing run, nothing followed), so a find can be wrong:
+ * - `library`: a folder that holds a bundled library, by its name: a folder for others' code
+ *   (`third_party`, `vendor`, `external`, `deps`, `libs`, `submodules`, `contrib`…) or one named as a
+ *   well-known plugin framework or DSP library is (`LIBRARY_DIR`);
+ * - `licence`: a licence file below the tree's root (a folder of someone else's code with its own terms);
+ * - `header`: a source file whose header names a copyleft licence (GPL, LGPL, AGPL), by its SPDX line or
+ *   the licence's own name.
+ * Each folder once, at most `THIRD_PARTY_MAX`, in byte order; `path` is the folder (`JUCE/`) or the file.
+ */
+export interface PortThirdParty { kind: 'library' | 'licence' | 'header'; path: string; licence?: string }
+export const THIRD_PARTY_MAX = 12;
+/** Folders that hold others' code, by convention. */
+const OTHERS_DIR = /^(third[_-]?party|3rd[_-]?party|vendor|vendored|external|externals|extern|deps|dependencies|libs?|submodules|contrib)$/i;
+/** Folders named as a plugin framework, an SDK or a DSP library is (a fact about the folder's name, never a claim). */
+const LIBRARY_DIR = /^(juce|juce_modules|iplug|iplug2|wdl|dpf|distrho|vst3sdk|vst3_sdk|vstsdk|vst_sdk|pluginterfaces|public\.sdk|aax[_-]?sdk|clap-helpers|nih[_-]plug|hiir|r8brain|kissfft|pffft|eigen|boost|chowdsp[_\w-]*|foleys[_\w-]*)$/i;
+/** A copyleft licence named in a header: its SPDX identifier, or its own name. */
+const COPYLEFT_SPDX = /^(A?GPL|LGPL)-/i;
+const COPYLEFT_TEXT = /GNU (?:(Lesser|Library|Affero) )?General Public License/i;
+
+/** The third-party code in a tree (the rules above). `extra`: files another reader read (Rust), looked at by path and header too. */
+export function thirdPartyOf(read: Pick<ReadTree, 'files' | 'skipped' | 'licences'>, extra: readonly { path: string; text: string }[] = []): PortThirdParty[] {
+  const out: PortThirdParty[] = [];
+  const seen = new Set<string>();
+  const add = (t: PortThirdParty) => { if (out.length < THIRD_PARTY_MAX && !seen.has(t.path)) { seen.add(t.path); out.push(t); } };
+  const files = [...read.files, ...extra];
+  const paths = [...files.map(f => f.path), ...read.skipped.map(s => s.path), ...read.licences.filter(l => !l.includes(' (SPDX '))]
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // A library folder: the first such folder on a path (its inside is the library's).
+  for (const p of paths) {
+    const segs = p.split('/');
+    const at = segs.slice(0, -1).findIndex(s => OTHERS_DIR.test(s) || LIBRARY_DIR.test(s));
+    if (at < 0) continue;
+    const dir = `${segs.slice(0, at + 1).join('/')}/`;
+    if (![...seen].some(s => s.endsWith('/') && dir.startsWith(s))) add({ kind: 'library', path: dir });
+  }
+  // A licence file below the root: a folder with its own terms (inside a library folder already said: once).
+  for (const l of read.licences) {
+    if (l.includes(' (SPDX ') || !l.includes('/')) continue;
+    const dir = `${dirOf(l)}/`;
+    if (![...seen].some(s => s.endsWith('/') && dir.startsWith(s))) add({ kind: 'licence', path: dir });
+  }
+  // A copyleft licence named in a file's header (its first 4 KiB).
+  for (const f of [...files].sort((a, b) => (a.path < b.path ? -1 : 1))) {
+    const head = f.text.slice(0, 4096);
+    const spdx = /SPDX-License-Identifier:\s*([A-Za-z0-9.+-]{1,40})/.exec(head)?.[1];
+    const named = COPYLEFT_TEXT.exec(head);
+    const licence = spdx && COPYLEFT_SPDX.test(spdx) ? spdx : named ? (named[1] === 'Affero' ? 'AGPL' : named[1] ? 'LGPL' : 'GPL') : null;
+    if (!licence || [...seen].some(s => s.endsWith('/') && f.path.startsWith(s))) continue;
+    add({ kind: 'header', path: f.path, licence });
+  }
+  return out;
 }
 
 // ---- Untrusted text ----
@@ -566,5 +623,6 @@ export function scanTree(name: string, read: ReadTree): PortScan {
   return {
     name, files, skipped: tree.skipped, unread: tree.unread, licences: tree.licences, classes: dspClasses, parameters,
     moreParameters: Math.max(0, drafts.length - PORT_CAPS.parameters), findings, moreFindings, std, stdSeen, copy,
+    thirdParty: thirdPartyOf(read),
   };
 }

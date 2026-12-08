@@ -153,6 +153,15 @@
     "install": true
   },
   {
+    "id": "EST-B018",
+    "title": "No source inside",
+    "explain": "EST is an open format (1.1009): a .est carries the source it was built from under `source/` (each file listed and hashed in est.json's `assets`, with a note on how to rebuild it, `source/BUILD.md`), so anyone can keep developing the plugin. This bundle has no source code under `source/`. A warning only: a bundle without its source still installs and plays, and every file made before 1.1009 keeps working.",
+    "fix": "Save it from Cyber with Save its .est file, which puts its source inside; with the kit, `est pack` does too from the kit that brings this rule (a large file it should leave out goes in the folder's `.estignore`).",
+    "severity": "warning",
+    "step": "files",
+    "install": false
+  },
+  {
     "id": "EST-M001",
     "title": "est.json is not an EST 1 manifest",
     "explain": "est.json is a JSON object with `\"est\": 1`, the manifest schema this host reads (est-manifest-1.schema.json).",

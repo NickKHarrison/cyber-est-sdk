@@ -144,7 +144,7 @@ export function buildWithNames(dir: string, ctx: CommandContext, purpose: 'profi
     if (r.error && (r.error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${plan.cmd} is not installed (run \`est doctor\` for the command that installs it)`);
     if (r.status !== 0) throw new Error(`the build with names failed (${plan.cmd} exited with ${r.status ?? r.signal})`);
     if (!existsSync(plan.wasm)) throw new Error(`the build with names did not write ${plan.wasm}`);
-    return pack(d, { module: plan.wasm }).bytes;
+    return pack(d, { module: plan.wasm, source: false }).bytes;
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

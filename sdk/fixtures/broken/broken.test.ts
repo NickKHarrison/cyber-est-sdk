@@ -53,7 +53,7 @@ describe('the broken fixtures', () => {
       const warning = estRuleSeverity(f.rule) === 'warning';
       if (warning) {
         expect(v.checks.find(c => c.rule === f.rule)?.status, f.name).toBe('warn');
-        expect(v.checks.find(c => c.status === 'fail' || c.status === 'warn')?.rule, f.name).toBe(f.rule);
+        expect(v.checks.find(c => (c.status === 'fail' || c.status === 'warn') && c.rule !== 'EST-B018')?.rule, f.name).toBe(f.rule); // 1.1009: a fixture is packed without its source
         expect(v.checks.find(c => c.rule === f.rule)!.fix.length, f.name).toBeGreaterThan(10);
         expect(f.install, f.name).toBe(false);
         expect((await install(bytes)).type, f.name).toBe('installed');
