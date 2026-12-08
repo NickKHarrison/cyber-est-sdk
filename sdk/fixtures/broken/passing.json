@@ -18,5 +18,9 @@
   {
     "name": "addcheck-ok",
     "module": "wasm/addcheck.wasm"
+  },
+  {
+    "name": "addcheck-mix-ok",
+    "module": "wasm/addcheck-mix.wasm"
   }
 ]

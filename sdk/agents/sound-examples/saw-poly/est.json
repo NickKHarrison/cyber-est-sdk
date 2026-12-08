@@ -3,6 +3,6 @@
   "name": "Saw Poly",
   "version": "1.0.0",
   "kind": "instrument",
-  "description": "Eight voices of two detuned saws through a resonant low-pass with its own envelope.",
+  "description": "Eight voices of two detuned saws through a resonant low-pass with its own envelope, then an anti-aliased drive on the mix.",
   "ui": { "path": "ui/index.html", "size": { "w": 520, "h": 300 } }
 }

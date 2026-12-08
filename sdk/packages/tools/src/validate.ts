@@ -15,7 +15,7 @@ import { checkBundle, type InstallCheck } from '../../../../src/audio/est/instal
 import { EST_BLOCK_BUDGET_US, EST_RULES, EST_RULES_VERSION, EST_RULE_STEPS, type EstRule } from '../../../../src/audio/est/install/rules';
 import { bestBlockCost, blockCostAgain, standInInstance, type ConformanceReport } from '../../../../src/audio/est/install/conformance';
 import { behaviourChecks, type BehaviourFinding } from '../../../../src/audio/est/review/behaviour';
-import { ADD_CHECK_RULES, addTimeChecks, type AddCheckReport } from '../../../../src/audio/est/review/addChecks';
+import { ADD_CHECK_EFFECT_RULES, ADD_CHECK_RULES, addTimeChecks, type AddCheckReport } from '../../../../src/audio/est/review/addChecks';
 import { validatorLine } from '../../../../src/audio/est/review/addCheckWords';
 import { loadMeter, nodeDeps } from './host';
 import { packDir, sha256 } from './pack.mjs';
@@ -214,6 +214,8 @@ export function reportOf(bytes: Uint8Array, r: InstallCheck, at: string, extra: 
       const a = extra.addChecks;
       if (!a) { add(rule, 'skip', 'not run (validate with addChecks: false)'); continue; }
       if (rule.id === 'EST-U006' && !m?.ui) { add(rule, 'skip', 'no custom UI (the host generates one)'); continue; }
+      // 1.1007: the aliasing test and the level tests are an effect's.
+      if ((ADD_CHECK_EFFECT_RULES as readonly string[]).includes(rule.id) && a.kind !== 'effect') { add(rule, 'skip', 'applies to effects'); continue; }
       const found = a.findings.filter(f => f.rule === rule.id);
       if (!found.length) {
         const ran = a.checks.some(c => c.status !== 'not-checked');

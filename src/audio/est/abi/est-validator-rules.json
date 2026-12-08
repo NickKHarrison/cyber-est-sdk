@@ -873,6 +873,51 @@
     "install": false
   },
   {
+    "id": "EST-C041",
+    "title": "Aliasing: a high tone folds back as another",
+    "explain": "An effect is given a 15 kHz sine at -1 dBFS (48 kHz); every harmonic is past Nyquist, so a peak where one folds back (18, 3, 12, 21, 6, 9 kHz) is aliasing. Read with a Blackman-Harris windowed FFT of 16384 points: over -70 dBFS (the book's line) a note, over -40 dBFS a warning, less what it sounds there with nothing going in. Instruments are not judged (inharmonic partials by design).",
+    "fix": "Run nonlinearities oversampled or with first-order antiderivative anti-aliasing (ADAA); smooth a compressor's gain so it does not follow single cycles; keep hard clips out of the path. A lo-fi effect may keep it.",
+    "severity": "warning",
+    "step": "behaviour",
+    "install": false
+  },
+  {
+    "id": "EST-C042",
+    "title": "A control clicks when it moves",
+    "explain": "A 440 Hz sine at -12 dBFS (an instrument: key 69 held) while each continuous parameter is swept from minimum to maximum over 0.5 s, a change every 256 samples. High-passed at 2 kHz, the largest step between samples past 4 times that with the parameter held at its minimum, middle or maximum, and past -54 dBFS, is a click; the parameters that click alone are named.",
+    "fix": "Smooth every parameter that reaches the audio per sample (about 10 ms), move a delay's read position gradually with interpolation, and crossfade when a length or mode changes.",
+    "severity": "warning",
+    "step": "behaviour",
+    "install": false
+  },
+  {
+    "id": "EST-C043",
+    "title": "An event lands at the block's edge, not its own sample",
+    "explain": "A note (an effect: one control's change, noise going in) at samples 0, 17 and 113 of a 128-sample block, each in a fresh instance: the output must never answer before the event's sample, and a note's delays must agree within 64 samples (at the block's start they differ by 113). Other block sizes are not tried: the host activates every plugin for exactly 128.",
+    "fix": "Split the block at each event's time and apply it there, never all events at the block's start or end.",
+    "severity": "warning",
+    "step": "behaviour",
+    "install": false
+  },
+  {
+    "id": "EST-C044",
+    "title": "Fully dry, it changes the level",
+    "explain": "An effect with one dry/wet control (Mix, Dry/Wet, Blend, Wet) at its minimum, an output gain in dB at 0 dB, the rest at defaults: a 1 kHz sine at -18 dBFS must come out within ±0.5 dB. Without such a control nothing is judged.",
+    "fix": "At fully dry the output is the input: dry gain exactly 1 at mix 0, the output gain 0 dB by default.",
+    "severity": "warning",
+    "step": "behaviour",
+    "install": false
+  },
+  {
+    "id": "EST-C045",
+    "title": "A hidden ceiling below full scale",
+    "explain": "An effect is given 1 kHz stepped from -60 to +18 dBFS in 3 dB steps (the transfer curve, kept in the report). Reported when the output stays within 0.1 dB over 9 dB of rising input below -0.5 dBFS and nothing declares it limits (a limiter, clipper, distortion or saturation feature, a control named ceiling, clip or limit): a clamp before a compressor, say.",
+    "fix": "Take the clamp out of the chain (a final clamp at 0 dBFS is fine), or declare it: a limiter feature and a Ceiling control.",
+    "severity": "warning",
+    "step": "behaviour",
+    "install": false
+  },
+  {
     "id": "EST-U001",
     "title": "The UI page is not readable HTML",
     "explain": "The page est.json's `ui.path` names is UTF-8 HTML.",

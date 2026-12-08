@@ -83,6 +83,13 @@ export interface DrumSynthPatch {
   level: number;
   /** How much velocity changes the hit's level (0: every hit full). */
   velocity: number;
+  /**
+   * 1.1004 (the built-ins' DSP audit): the squares (the metal bus, the cowbell, the hats, ride and
+   * crash) are band-limited with PolyBLEP, so their harmonics past Nyquist do not fold back. Every new
+   * patch has it (`defaultDrumSynthPatch`); a patch saved without it keeps the naive squares it was
+   * made with, sample for sample (drumSynthVersions.test.ts), and the sanitiser keeps it only when true.
+   */
+  bandLimited?: true;
 }
 
 /** The shared parameters, by their path in the patch. */
@@ -120,6 +127,7 @@ export function defaultDrumSynthPatch(engine: DrumSynthEngine = 'kick808'): Drum
     engine: def.id,
     m: Array.from({ length: DRUM_SYNTH_MACROS }, (_, k) => def.macros[k]?.default ?? 0),
     tune: 0, decay: 0.5, tone: 1, drive: 0, level: -3, velocity: 0.6,
+    bandLimited: true,
   };
 }
 
@@ -141,6 +149,8 @@ export function sanitiseDrumSynthPatch(raw: unknown): DrumSynthPatch {
     tune: 0, decay: 0, tone: 0, drive: 0, level: 0, velocity: 0,
   };
   for (const p of DRUM_SYNTH_SHARED) (out as unknown as Record<string, number>)[p.path] = num(r[p.path], p);
+  // 1.1004: band-limited squares only where the patch says so (absent: the squares it was made with).
+  if (r.bandLimited === true) out.bandLimited = true;
   return out;
 }
 

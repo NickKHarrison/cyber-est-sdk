@@ -1,6 +1,6 @@
 # sound1: the sound kit
 
-`import … from "sound1"`. A small kit of tested sound blocks for EST plugins in AssemblyScript, and two shapes that take a plugin's plumbing away. It is what Cyber's make-a-plugin prompt teaches a chat assistant (`sdk/docs/ONE_PROMPT.md`), and what the browser's builder gives every pasted plugin (`GET /playground/templates.json` serves it beside the EST library; the compile Worker reads it as files and fetches nothing).
+`import … from "sound1"`. A small kit of tested sound blocks for EST plugins in AssemblyScript, and two shapes that take a plugin's plumbing away. It is what Cyber's make-a-plugin prompt taught a chat assistant until 1.1005.0 (the prompt teaches sound2 now; a plugin on sound1 keeps building, for good), and what the browser's builder gives every pasted plugin (`GET /playground/templates.json` serves it beside the EST library; the compile Worker reads it as files and fetches nothing).
 
 The EST library (`"est"`) is still there for anyone who wants it raw: a plugin may import from either, or both.
 
@@ -28,7 +28,7 @@ class MyVoice extends Voice {
 class MySynth extends Instrument<MyVoice> { constructor() { super(8); } }
 ```
 
-and the export block (`sdk/agents/sound-examples/` has three whole plugins; `sdk/agents/prompt-example/` a fourth with its window):
+and the export block (`test/examples/` has four whole plugins as sound1 shipped them, one with its window):
 
 ```ts
 export { clap_entry, free } from "sound1";

@@ -4,7 +4,7 @@
 
 Every check `est validate` runs has a stable id. `validation.json` names the id of each check with its status (`pass`, `fail`, `warn`, `skip`), a message, the fix and where it applies; Cyber's install refusal names the same id, because the validator is Cyber's install code. Look an id up here for the explanation.
 
-Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` makes), 104 rules.
+Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` makes), 109 rules.
 
 ## Manifest (`EST-M`)
 
@@ -627,6 +627,46 @@ Table: `est-validator-rules.json` (beside `est.json` in every folder `est new` m
 **Warning.** The same note (A4), and for an effect a single click, at 48 kHz and at 44.1 kHz. Reported when the note's period, its release (the time to fall 40 dB) or the click's strongest echo is the same count of frames at both rates, so 8.8 % apart in seconds: a pitch or a time sized as a constant of frames. A sound with no clear pitch, a release under 150 ms and an echo under 96 frames are not judged. The parity suite (1.342) proves Cyber's own plugins sample for sample; this is the cheap form for a plugin just added.
 
 **Fix:** Size every time and frequency from the rate activate gives: frames = seconds × sampleRate, a phase step = frequency / sampleRate, a coefficient = exp(-1 / (seconds × sampleRate)). Never a constant 44100 or 48000.
+
+*A behaviour check (1.652): the validator's only, never an install refusal. A first-party catalogue plugin must pass it (signing day refuses one that does not); for a Community plugin it is a signal on the store's review, never an automatic rejection. An error fails `est validate` and `est test`, a warning does not.*
+
+### EST-C041: Aliasing: a high tone folds back as another
+
+**Warning.** An effect is given a 15 kHz sine at -1 dBFS (48 kHz); every harmonic is past Nyquist, so a peak where one folds back (18, 3, 12, 21, 6, 9 kHz) is aliasing. Read with a Blackman-Harris windowed FFT of 16384 points: over -70 dBFS (the book's line) a note, over -40 dBFS a warning, less what it sounds there with nothing going in. Instruments are not judged (inharmonic partials by design).
+
+**Fix:** Run nonlinearities oversampled or with first-order antiderivative anti-aliasing (ADAA); smooth a compressor's gain so it does not follow single cycles; keep hard clips out of the path. A lo-fi effect may keep it.
+
+*A behaviour check (1.652): the validator's only, never an install refusal. A first-party catalogue plugin must pass it (signing day refuses one that does not); for a Community plugin it is a signal on the store's review, never an automatic rejection. An error fails `est validate` and `est test`, a warning does not.*
+
+### EST-C042: A control clicks when it moves
+
+**Warning.** A 440 Hz sine at -12 dBFS (an instrument: key 69 held) while each continuous parameter is swept from minimum to maximum over 0.5 s, a change every 256 samples. High-passed at 2 kHz, the largest step between samples past 4 times that with the parameter held at its minimum, middle or maximum, and past -54 dBFS, is a click; the parameters that click alone are named.
+
+**Fix:** Smooth every parameter that reaches the audio per sample (about 10 ms), move a delay's read position gradually with interpolation, and crossfade when a length or mode changes.
+
+*A behaviour check (1.652): the validator's only, never an install refusal. A first-party catalogue plugin must pass it (signing day refuses one that does not); for a Community plugin it is a signal on the store's review, never an automatic rejection. An error fails `est validate` and `est test`, a warning does not.*
+
+### EST-C043: An event lands at the block's edge, not its own sample
+
+**Warning.** A note (an effect: one control's change, noise going in) at samples 0, 17 and 113 of a 128-sample block, each in a fresh instance: the output must never answer before the event's sample, and a note's delays must agree within 64 samples (at the block's start they differ by 113). Other block sizes are not tried: the host activates every plugin for exactly 128.
+
+**Fix:** Split the block at each event's time and apply it there, never all events at the block's start or end.
+
+*A behaviour check (1.652): the validator's only, never an install refusal. A first-party catalogue plugin must pass it (signing day refuses one that does not); for a Community plugin it is a signal on the store's review, never an automatic rejection. An error fails `est validate` and `est test`, a warning does not.*
+
+### EST-C044: Fully dry, it changes the level
+
+**Warning.** An effect with one dry/wet control (Mix, Dry/Wet, Blend, Wet) at its minimum, an output gain in dB at 0 dB, the rest at defaults: a 1 kHz sine at -18 dBFS must come out within ±0.5 dB. Without such a control nothing is judged.
+
+**Fix:** At fully dry the output is the input: dry gain exactly 1 at mix 0, the output gain 0 dB by default.
+
+*A behaviour check (1.652): the validator's only, never an install refusal. A first-party catalogue plugin must pass it (signing day refuses one that does not); for a Community plugin it is a signal on the store's review, never an automatic rejection. An error fails `est validate` and `est test`, a warning does not.*
+
+### EST-C045: A hidden ceiling below full scale
+
+**Warning.** An effect is given 1 kHz stepped from -60 to +18 dBFS in 3 dB steps (the transfer curve, kept in the report). Reported when the output stays within 0.1 dB over 9 dB of rising input below -0.5 dBFS and nothing declares it limits (a limiter, clipper, distortion or saturation feature, a control named ceiling, clip or limit): a clamp before a compressor, say.
+
+**Fix:** Take the clamp out of the chain (a final clamp at 0 dBFS is fine), or declare it: a limiter feature and a Ceiling control.
 
 *A behaviour check (1.652): the validator's only, never an install refusal. A first-party catalogue plugin must pass it (signing day refuses one that does not); for a Community plugin it is a signal on the store's review, never an automatic rejection. An error fails `est validate` and `est test`, a warning does not.*
 

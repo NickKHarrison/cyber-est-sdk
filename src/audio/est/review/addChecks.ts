@@ -38,12 +38,15 @@ import type { EstBundle } from '../install/bundle';
 import { standInInstance } from '../install/conformance';
 import type { MeterProfile } from '../install/estMeter';
 import { fillLoop } from '../testLoop';
+import { aliasFrequencies, amplitudeSpectrum, dbOf, hardCeiling, highPass4, LEVEL_STEPS, maxSlew, peakNear, sine, steppedTone } from './signalMeasures';
 import { windowParamRefs } from './uiParams';
 
-export const ADD_CHECK_IDS = ['sound', 'stops', 'safe', 'light', 'controls', 'rate'] as const;
+export const ADD_CHECK_IDS = ['sound', 'stops', 'safe', 'light', 'controls', 'rate', 'clean', 'level', 'blocks'] as const;
 export type AddCheckId = typeof ADD_CHECK_IDS[number];
 /** The rules these checks report under: the new ones, and three of the behaviour checks' in their cheap form. */
-export const ADD_CHECK_RULES = ['EST-C031', 'EST-C032', 'EST-C033', 'EST-C034', 'EST-C035', 'EST-C036', 'EST-C037', 'EST-C038', 'EST-C039', 'EST-C040', 'EST-U006'] as const;
+export const ADD_CHECK_RULES = ['EST-C031', 'EST-C032', 'EST-C033', 'EST-C034', 'EST-C035', 'EST-C036', 'EST-C037', 'EST-C038', 'EST-C039', 'EST-C040', 'EST-U006', 'EST-C041', 'EST-C042', 'EST-C043', 'EST-C044', 'EST-C045'] as const;
+/** 1.1007: the rules only an effect is judged by (the aliasing test, unity when dry, a hidden ceiling). */
+export const ADD_CHECK_EFFECT_RULES = ['EST-C041', 'EST-C044', 'EST-C045'] as const;
 export type AddCheckRule = typeof ADD_CHECK_RULES[number] | 'EST-C024' | 'EST-C027' | 'EST-C028';
 
 /** `serious`: shown before the person plays (silent, stuck, dangerously loud, too heavy to run). */
@@ -56,7 +59,8 @@ export type AddCode =
   | 'too-heavy' | 'heavy'
   | 'dead-controls' | 'extreme-combo'
   | 'rate-pitch' | 'rate-time' | 'rate-delay' | 'subnormal'
-  | 'window-params' | 'stopped';
+  | 'window-params' | 'stopped'
+  | 'aliasing' | 'sweep-click' | 'event-timing' | 'dry-level' | 'ceiling';
 
 export interface HotFunction { name: string | null; index: number; share: number }
 
@@ -75,7 +79,7 @@ export interface AddFinding {
   detail?: string;
 }
 
-export interface AddCheckState { id: AddCheckId; status: 'clean' | 'findings' | 'not-checked'; /** Why it was not checked (`time`: the budget ran out). */ why?: 'time' | 'kind' | 'error'; /** The wall time it took (absent: not run). */ ms?: number }
+export interface AddCheckState { id: AddCheckId; status: 'clean' | 'findings' | 'not-checked'; /** Why it was not checked (`time`: the budget ran out). */ why?: 'time' | 'kind' | 'error' | 'effects'; /** The wall time it took (absent: not run). */ ms?: number }
 
 export interface AddCheckReport {
   /** The report's shape (a stored report of another shape is dropped). */
@@ -89,6 +93,10 @@ export interface AddCheckReport {
   load: { voices: number; mean: number; peak: number; us: number }[];
   /** The trim (dB, negative) that brings the measured peak to −6 dBFS, when the only fix is level; else null. */
   trimDb: number | null;
+  /** 1.1007 (EST-C045): the output's peak (dBFS) at each step of `LEVEL_STEPS` (an effect's; absent: not measured). */
+  curve?: number[];
+  /** 1.1007: the subnormal count's wall time (run after every check, with what is left of the budget; absent: not run). */
+  countMs?: number;
   /** Wall time the checks took, and whether the budget cut them short. */
   ms: number;
   cut: boolean;
@@ -176,6 +184,78 @@ export const CONTROLS_MAX = 12;
 export const CONTROLS_RETRIES = 3;
 /** EST-C040: 44.1 against 48 kHz, a time that is the same count of frames is this ratio in seconds. */
 export const RATE_RATIO = 48000 / 44100;
+
+// --- 1.1007: the signal tests (the book "DSP for Vibecoders", chapter 11 and appendix A.2; sdk/docs/THIRD_PARTY.md) ---
+/**
+ * EST-C041, an effect: the single-tone aliasing test. A sine at 15 kHz (above sr / 4, so every harmonic from
+ * the second is past Nyquist) at −1 dBFS; any peak where a harmonic folds back (18, 3, 12, 21, 6 and 9 kHz at
+ * 48 kHz: `aliasFrequencies`) is aliasing. 16384 points: 2.93 Hz a bin, so 3 kHz is exactly 1024 bins and the
+ * tone and every fold sit on a bin (coherent: no leakage but the window's main lobe, ±3 bins measured).
+ */
+export const ALIAS_TONE_HZ = 15000;
+export const ALIAS_TONE_AMP = 10 ** (-1 / 20);
+export const ALIAS_N = 16384;
+/** The book's default: a fold-back spur over −70 dBFS fails (A.2). */
+export const ALIAS_LIMIT = 10 ** (-70 / 20);
+/**
+ * Past −40 dBFS (within 39 dB of the −1 dBFS tone: over 1 % of its amplitude, the level of a plainly audible
+ * distortion product) it is a warning; from the book's −70 dBFS to there, a note: real, faint, worth knowing.
+ * Effects only: a held note's spectrum holds inharmonic partials by design (FM ratios, detuned unisons, noise,
+ * a sampler's interpolation), and 1.1007's sweep found the catalogue's instruments spread evenly from −131 to
+ * −5 dB of their fundamental at the folds (29 of 57 past −50 dB), no line between design and fault.
+ */
+export const ALIAS_WARN = 10 ** (-40 / 20);
+/**
+ * EST-C042: the click detector. A steady 440 Hz sine at −12 dBFS in (an instrument: key 69 held), every
+ * continuous parameter swept from its minimum to its maximum over half a second, a change every
+ * `SWEEP_STEP_FRAMES` (about 190 a second, as a hand on a control or a lane gives); the output high-passed at
+ * 2 kHz (4th order) and its largest step between samples compared with the same with the parameters held at
+ * their ends. A sweep's step past `SWEEP_TIMES` × the held ones' and past `SWEEP_FLOOR` (−54 dBFS) is a click:
+ * a change applied without smoothing, a delay read that jumps, a buffer that wraps.
+ */
+export const SWEEP_TONE_HZ = 440;
+export const SWEEP_TONE_AMP = 0.25;
+export const SWEEP_HP_HZ = 2000;
+export const SWEEP_STEP_FRAMES = 256;
+export const SWEEP_TIMES = 4;
+export const SWEEP_FLOOR = 0.002;
+/**
+ * EST-C043: every event on its own sample. The book's test cuts the same input into blocks of 1, 3, 7, 13,
+ * 37, 113, 257 and 512 frames; Cyber's host activates every plugin with `activate(sampleRate, 128, 128)`,
+ * which in CLAP promises every process call exactly 128 frames, so a plugin may do its control work on that
+ * grid and other sizes are a call it was promised never to get (1.1007's sweep: 31 of 100 catalogue plugins
+ * differ there, every one with its notes on their sample). What the contract leaves to test is the events
+ * inside a block: a note (an effect: a control's change) at offsets `EVENT_OFFSETS` of a block, each in a
+ * fresh instance. The output must answer no earlier than the event's sample, and a note's delays may differ
+ * by at most `EVENT_SPREAD` frames: applied at the block's start they differ by 113 (and come early), at the
+ * next block's start by at least 96 (128 − 17 − 15), while a control-rate grid of 32 or 64 frames keeps
+ * them within 15 or 47. An effect's control is judged on "never early" alone: a smoothed control started
+ * from the next block's edge is a few milliseconds into a ramp of tens (the sweep: CLERESTORY's Pre-delay,
+ * WOOL WOBBLE's Depth, RACKFILTER 950's Mix), never heard as late.
+ */
+export const EVENT_OFFSETS: readonly number[] = [0, 17, 113];
+export const EVENT_SPREAD = 64;
+/** An output (or a change of it) past this is heard (−120 dBFS: under it is a float's rounding). */
+export const EVENT_HEARD = 1e-6;
+/**
+ * EST-C044: an effect with a dry/wet control set fully dry, everything else at its default: a 1 kHz sine at
+ * −18 dBFS must come out within ±0.5 dB of its level (its RMS). Only with exactly one such control, named as
+ * one (`MIX_NAMES`): without it the level at the defaults is the effect's sound, not a fault, so nothing is said.
+ */
+export const MIX_NAMES: readonly string[] = ['mix', 'dry/wet', 'wet/dry', 'dry-wet', 'drywet', 'blend', 'wet'];
+export const UNITY_DB = 0.5;
+/** EST-C044: an output gain in dB (est.json's unit) of these names is put at 0 dB, its neutral value. */
+export const OUTPUT_NAMES: readonly string[] = ['output', 'out', 'outputgain', 'outgain', 'gain', 'level', 'volume', 'trim', 'makeup'];
+/**
+ * EST-C045: the transfer curve. A 1 kHz tone stepped from −60 to +18 dBFS in 3 dB (`LEVEL_STEPS`), 60 ms a
+ * step, the output's peak read over each step's last 20 ms. A hard ceiling (the output within 0.1 dB over at
+ * least 9 dB of rising input) below −0.5 dBFS that the plugin does not say it has (a limiter, a clipper, a
+ * distortion: `CEILING_DECLARED`, or a control named ceiling or clip) is a clipper hidden in its chain.
+ */
+export const LEVEL_STEP_FRAMES = 2880;
+export const LEVEL_READ_FRAMES = 960;
+export const CEILING_BELOW = 10 ** (-0.5 / 20);
+export const CEILING_DECLARED: readonly string[] = ['limiter', 'clipper', 'maximizer', 'distortion', 'saturation', 'saturator', 'overdrive', 'fuzz', 'waveshaper', 'lo-fi', 'lofi', 'bitcrusher', 'gate'];
 
 const CLAP_STEPPED = 1, CLAP_HIDDEN = 4, CLAP_READONLY = 8, CLAP_BYPASS = 16;
 
@@ -411,7 +491,10 @@ export async function addTimeChecks(input: AddChecksInput, opts: AddChecksOption
   /** Whether what both checks need was found: the effect's output is its input at the defaults. */
   let transparent = false;
 
-  const checks: Record<AddCheckId, () => void | Promise<void>> = {
+  /** The subnormal count, run after every other check (the rate check sets it). */
+  let deferred: (() => Promise<void>) | null = null;
+  // A check returns 'effects' when it applies to effects only (said so, never ticked).
+  const checks: Record<AddCheckId, () => void | 'effects' | Promise<void>> = {
     // --- 1. Does it make sound? -------------------------------------------------------------------
     sound() {
       if (instrument) {
@@ -738,10 +821,182 @@ export async function addTimeChecks(input: AddChecksInput, opts: AddChecksOption
           find({ check: 'rate', rule: 'EST-C040', code: 'rate-delay', severity: 'warning', numbers: { frames: a.lag, s48: a.lag / 48000, s441: b.lag / 44100 } });
         }
       } else return;
-      if (opts.subnormals === false || late()) return;
-      // The subnormal count (EST-C027's, at the defaults): notes or the loop, then silence, on a copy with every
-      // float store counted (many times slower). It is asked once a second of audio whether the budget is spent,
-      // and ends there, said as cut short rather than guessed.
+      if (opts.subnormals === false) return;
+      // 1.1007: the subnormal count, the one long run, waits until every other check has run (`deferred`).
+      deferred = subnormalCount;
+    },
+
+    // --- 7. Is it clean? (1.1007: aliasing, and clicks when a control moves) ------------------------
+    clean() {
+      // EST-C041: the single-tone aliasing test.
+      if (effect) {
+        const settle = Math.round(0.25 * SR);
+        const frames = settle + ALIAS_N;
+        const tone = sine(ALIAS_TONE_HZ, ALIAS_TONE_AMP, frames + F, SR);
+        const r = rig.run([transport(0, 0, true)], frames / SR, { input: tone });
+        if (stopped('clean', r)) return;
+        const spurs = (run: Run) => {
+          const at = aliasFrequencies(ALIAS_TONE_HZ, SR).map(hz => ({ hz, amp: 0 }));
+          for (const ch of [run.L, run.R]) {
+            const spec = amplitudeSpectrum(ch, settle, ALIAS_N);
+            for (const x of at) x.amp = Math.max(x.amp, peakNear(spec, x.hz, SR, ALIAS_N));
+          }
+          return at;
+        };
+        const got = spurs(r);
+        const worst = got.reduce((a, b) => (b.amp > a.amp ? b : a));
+        if (worst.amp > ALIAS_LIMIT) {
+          // What it sounds by itself with nothing going in (its own tones, a noise floor) is not aliasing.
+          const own = spurs(rig.run([transport(0, 0, true)], frames / SR, { input: [new Float32Array(frames + F), new Float32Array(frames + F)] }));
+          const ownAt = own.find(x => x.hz === worst.hz)?.amp ?? 0;
+          if (worst.amp > 2 * ownAt) {
+            let tone0 = 0;
+            for (const ch of [r.L, r.R]) tone0 = Math.max(tone0, peakNear(amplitudeSpectrum(ch, settle, ALIAS_N), ALIAS_TONE_HZ, SR, ALIAS_N));
+            find({ check: 'clean', rule: 'EST-C041', code: 'aliasing', severity: worst.amp > ALIAS_WARN ? 'warning' : 'note', numbers: { spur: worst.amp, spurHz: worst.hz, toneHz: ALIAS_TONE_HZ, toneIn: ALIAS_TONE_AMP, toneOut: tone0, limit: ALIAS_LIMIT } });
+          }
+        }
+      }
+      if (late()) return;
+      // EST-C042: the click detector.
+      const swept = rig.params.filter(p => usable(p) && !(p.flags & CLAP_STEPPED)).slice(0, 32);
+      if (!swept.length) return;
+      const seconds = 1;
+      const from = Math.round(0.3 * SR), to = Math.round(0.8 * SR), until = Math.round(0.85 * SR);
+      const input = effect ? sine(SWEEP_TONE_HZ, SWEEP_TONE_AMP, Math.round(seconds * SR) + F, SR) : undefined;
+      const note: Ev[] = instrument ? [on(0.01, 69, 1, 0.8)] : [];
+      const at = (ps: EstParam[], t: number, time = 0) => ps.map(p => param(time, p.id, along(p, t)));
+      const held = (ps: EstParam[], t: number) => rig.run([transport(0, 0, true), ...at(ps, t), ...note], seconds, { input });
+      const sweep = (ps: EstParam[]) => {
+        const ev: Ev[] = [transport(0, 0, true), ...at(ps, 0), ...note];
+        for (let f = from; f < to; f += SWEEP_STEP_FRAMES) ev.push(...at(ps, (f - from) / (to - from), f / SR));
+        ev.push(...at(ps, 1, to / SR));
+        return rig.run(ev, seconds, { input });
+      };
+      const slewOf = (r: Run) => {
+        let m = { slew: 0, at: -1 };
+        for (const ch of [r.L, r.R]) { const x = maxSlew(highPass4(ch, SWEEP_HP_HZ, SR, r.frames), from, until); if (x.slew > m.slew) m = x; }
+        return m;
+      };
+      const judge = (ps: EstParam[]): { slew: number; held: number; at: number } | null => {
+        const lo = held(ps, 0), hi = held(ps, 1), mid = held(ps, 0.5);
+        if (lo.error || hi.error || mid.error) return null;
+        const base = Math.max(slewOf(lo).slew, slewOf(hi).slew, slewOf(mid).slew);
+        const s = sweep(ps);
+        if (s.error || s.nonFinite) return null;
+        const got = slewOf(s);
+        return got.slew > SWEEP_FLOOR && got.slew > SWEEP_TIMES * base ? { slew: got.slew, held: base, at: got.at / SR } : null;
+      };
+      // All swept together first (one run says "nothing clicks" for most plugins); then, only if that clicks, each
+      // alone with the others at their defaults: a control is named only by its own click. Several moving at
+      // once pass through settings no end holds (all at 0.9 may be brighter than all at 1), so the screen alone
+      // is never a finding.
+      if (!judge(swept)) return;
+      const named: { p: EstParam; got: NonNullable<ReturnType<typeof judge>> }[] = [];
+      for (const p of swept.slice(0, 12)) {
+        if (late()) break;
+        const got = judge([p]);
+        if (got) named.push({ p, got });
+      }
+      if (!named.length) return;
+      const worst = named.reduce((a, b) => (b.got.slew > a.got.slew ? b : a)).got;
+      find({ check: 'clean', rule: 'EST-C042', code: 'sweep-click', severity: 'warning', numbers: { slew: worst.slew, held: worst.held, at: worst.at, named: named.length, ...(instrument ? { key: 69 } : { toneHz: SWEEP_TONE_HZ }) }, names: named.slice(0, 8).map(x => x.p.name) });
+    },
+
+    // --- 8. Is its level right? (1.1007: unity when dry, a hidden ceiling) --------------------------
+    level() {
+      if (!effect) return 'effects'; // (the loop says so first; kept for a direct call)
+      // EST-C044: unity at fully dry.
+      const usableAll = rig.params.length ? rig.params.filter(usable) : null;
+      const params = usableAll ?? (rig.run([transport(0, 0, false)], 0.01), rig.params.filter(usable));
+      const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, '');
+      const mixes = params.filter(p => MIX_NAMES.includes(norm(p.name)));
+      const dryNamed = params.some(p => norm(p.name) === 'dry');
+      const mix = mixes.length === 1 && !(norm(mixes[0]!.name) === 'wet' && dryNamed) ? mixes[0]! : null;
+      if (mix) {
+        const amp = 10 ** (-18 / 20);
+        const tone = sine(1000, amp, SR + F, SR);
+        // An output gain in dB (named as one, its unit dB in est.json) at 0 dB: the neutral level.
+        const unitOf = new Map((m.parameters ?? []).map(x => [x.id, x.unit]));
+        const gains = params.filter(p => unitOf.get(p.id)?.toLowerCase() === 'db' && OUTPUT_NAMES.includes(norm(p.name)) && p.min <= 0 && p.max >= 0 && p.def !== 0);
+        const r = rig.run([transport(0, 0, true), param(0, mix.id, mix.min), ...gains.map(g => param(0, g.id, 0))], 1, { input: tone });
+        if (stopped('level', r)) return;
+        const a = Math.round(0.5 * SR), b = Math.round(1 * SR);
+        const inRms = amp / Math.SQRT2;
+        const outRms = rmsOf(r, a, b);
+        const db = dbOf(outRms) - dbOf(inRms);
+        if (Math.abs(db) > UNITY_DB) find({ check: 'level', rule: 'EST-C044', code: 'dry-level', severity: 'warning', numbers: { db, dry: mix.min, tolerance: UNITY_DB }, names: [mix.name] });
+      }
+      if (late()) return;
+      // EST-C045: the transfer curve, and a hard ceiling it does not say it has.
+      const tone = steppedTone(1000, LEVEL_STEPS, LEVEL_STEP_FRAMES, SR);
+      const r = rig.run([transport(0, 0, true)], (LEVEL_STEPS.length * LEVEL_STEP_FRAMES) / SR, { input: tone });
+      if (stopped('level', r)) return;
+      const outDb = LEVEL_STEPS.map((_, s) => Math.round(dbOf(peakOf(r, (s + 1) * LEVEL_STEP_FRAMES - LEVEL_READ_FRAMES, (s + 1) * LEVEL_STEP_FRAMES)) * 100) / 100);
+      report.curve = outDb;
+      const declared = m.features.some(f => CEILING_DECLARED.includes(f.toLowerCase())) || params.some(p => /ceiling|clip|limit/i.test(p.name));
+      const top = hardCeiling(outDb, LEVEL_STEPS);
+      if (top && !declared && top.ceilingDb < dbOf(CEILING_BELOW) && top.ceilingDb > -40) {
+        find({ check: 'level', rule: 'EST-C045', code: 'ceiling', severity: 'warning', numbers: { ceilingDb: top.ceilingDb, fromDb: top.fromDb, topIn: LEVEL_STEPS[LEVEL_STEPS.length - 1]! } });
+      }
+    },
+
+    // --- 9. Does every event land on its own sample? (1.1007) ---------------------------------------
+    blocks() {
+      // The same note (an effect: the same change of a control) at three places in a 128-frame block, each in a
+      // fresh instance; how long after its own sample the output answers must not depend on where in the block
+      // it fell, and never be before it.
+      const base = 3 * F;
+      const frames = base + 4 * F;
+      const answer = (out: Run, ref: Run | null, at: number) => {
+        for (let i = 0; i < out.frames; i++) {
+          const d = ref ? Math.max(Math.abs(out.L[i]! - ref.L[i]!), Math.abs(out.R[i]! - ref.R[i]!)) : Math.max(Math.abs(out.L[i]!), Math.abs(out.R[i]!));
+          if (d > EVENT_HEARD) return i - at;
+        }
+        return null;
+      };
+      let delays: (number | null)[] = [];
+      let what = '';
+      if (instrument) {
+        const quiet = rig.run([transport(0, 0, false)], frames / SR);
+        if (stopped('blocks', quiet) || peakOf(quiet) > EVENT_HEARD) return;
+        delays = EVENT_OFFSETS.map((o) => {
+          const r = rig.run([transport(0, 0, false), on((base + o) / SR, 60, 1, 0.8)], frames / SR);
+          return r.error ? null : answer(r, null, base + o);
+        });
+        what = 'note';
+      } else if (effect) {
+        // A steady noise in (every sample another, so a change shows at once), seeded.
+        const n = frames + F;
+        const l = new Float32Array(n), rr = new Float32Array(n);
+        const rnd = seeded('events');
+        for (let i = 0; i < n; i++) { l[i] = 0.25 * (rnd() * 2 - 1); rr[i] = 0.25 * (rnd() * 2 - 1); }
+        const input: [Float32Array, Float32Array] = [l, rr];
+        const ref = rig.run([transport(0, 0, false)], frames / SR, { input });
+        if (stopped('blocks', ref)) return;
+        // The first control whose change shows inside the run.
+        for (const p of rig.params.filter(usable).slice(0, 8)) {
+          if (late()) return;
+          const to = p.def === p.max ? p.min : p.max;
+          const got = EVENT_OFFSETS.map((o) => {
+            const r = rig.run([transport(0, 0, false), param((base + o) / SR, p.id, to)], frames / SR, { input });
+            return r.error ? null : answer(r, ref, base + o);
+          });
+          if (got.every(d => d !== null)) { delays = got; what = p.name; break; }
+        }
+      }
+      if (delays.length !== EVENT_OFFSETS.length || delays.some(d => d === null)) return;
+      const ds = delays as number[];
+      const early = Math.min(...ds), spread = Math.max(...ds) - early;
+      // An effect's control may be smoothed from the next block's edge (a few ms into a ramp of tens: inaudible),
+      // so for an effect only an answer before the event's sample counts; a note's start is heard to the sample.
+      if (early < 0 || (instrument && spread > EVENT_SPREAD)) {
+        find({ check: 'blocks', rule: 'EST-C043', code: 'event-timing', severity: 'warning', numbers: { early: Math.max(0, -early), spread, ...Object.fromEntries(EVENT_OFFSETS.map((o, k) => [`at${o}`, ds[k]!])) }, names: instrument ? [] : [what] });
+      }
+    },
+  };
+
+  /** EST-C027's subnormal count (run last: it takes what the budget has left). */
+  const subnormalCount = async () => {
       if (!input.counted) return;
       const copy = await input.counted();
       if (!copy) return;
@@ -766,22 +1021,29 @@ export async function addTimeChecks(input: AddChecksInput, opts: AddChecksOption
       if (got.run.error || got.counts.length < signal + silence) return;
       const worst = Math.max(0, ...got.counts.slice(-judged));
       if (worst > SUBNORMAL_STUCK) find({ check: 'rate', rule: 'EST-C027', code: 'subnormal', severity: 'warning', numbers: { stores: worst } });
-    },
   };
+
   const inputFiles = () => input.bundle.files ?? new Map<string, Uint8Array>();
 
   for (const id of ADD_CHECK_IDS) {
     if (opts.only && !opts.only.includes(id)) continue;
     if (kind === 'other') { report.checks.push({ id, status: 'not-checked', why: 'kind' }); continue; }
+    if (id === 'level' && !effect) { report.checks.push({ id, status: 'not-checked', why: 'effects' }); continue; }
     if (late()) { report.checks.push({ id, status: 'not-checked', why: 'time' }); report.cut = true; continue; }
     const t0 = now();
     try {
-      await checks[id]();
+      if (await checks[id]() === 'effects') { report.checks.push({ id, status: 'not-checked', why: 'effects' }); continue; }
     } catch {
       report.checks.push({ id, status: 'not-checked', why: 'error' });
       continue;
     }
     report.checks.push({ id, status: 'clean', ms: Math.round(now() - t0) });
+  }
+  // 1.1007: the subnormal count, with what is left of the budget.
+  if (deferred) {
+    const t0 = now();
+    try { await (deferred as () => Promise<void>)(); } catch { /* the count is a bonus: the rate check stands */ }
+    report.countMs = Math.round(now() - t0);
   }
   for (const c of report.checks) if (c.status === 'clean' && report.findings.some(f => f.check === c.id)) c.status = 'findings';
   if (late()) report.cut = report.cut || report.checks.some(c => c.why === 'time');

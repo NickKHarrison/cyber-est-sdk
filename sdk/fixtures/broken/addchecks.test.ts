@@ -66,7 +66,7 @@ describe('the add-time checks\' planted faults (1.914)', () => {
   it('the plugins done right get no add-time warning from validate', async () => {
     for (const f of PASSING.filter(p => p.name !== 'rate-frames')) {
       const v = await validate(packFixture(f).bytes, { seconds: 2, behaviour: false });
-      expect(v.checks.filter(c => c.status === 'warn' && /^EST-C03[1-9]|^EST-C040|^EST-U006/.test(c.rule)).map(c => `${f.name} ${c.rule}: ${c.message}`)).toEqual([]);
+      expect(v.checks.filter(c => c.status === 'warn' && /^EST-C03[1-9]|^EST-C04[0-5]|^EST-U006/.test(c.rule)).map(c => `${f.name} ${c.rule}: ${c.message}`)).toEqual([]);
     }
   }, 120_000);
 

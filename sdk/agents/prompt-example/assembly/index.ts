@@ -1,7 +1,7 @@
-import { Descriptor, Effect, Filter, Param, alloc, choice, dbToGain, isReady, param, start } from "sound1";
+import { Descriptor, Effect, Filter, Param, alloc, choice, dbToGain, isReady, param, start } from "sound2";
 
 // The export block: keep it as it is, with your plugin's id, name, version and class.
-export { clap_entry, free } from "sound1";
+export { clap_entry, free } from "sound2";
 export function malloc(size: usize): usize {
   if (!isReady()) start(new Descriptor("com.example.glow-filter", "Glow Filter", "Me", "1.0.0"), parameters(), new GlowFilter());
   return alloc(size);
@@ -21,6 +21,7 @@ function parameters(): Param[] {
   ];
 }
 
+// Signal flow: input -> filter (one per side) -> gain. No saturation, no mix. Unchanged at its defaults.
 class GlowFilter extends Effect {
   left: Filter = new Filter();
   right: Filter = new Filter();

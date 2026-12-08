@@ -51,11 +51,15 @@ export const CHECK_WORDS: Record<AddCheckId, { ask: string; clean: string }> = {
   light: { ask: 'Does it run light enough?', clean: 'It runs light enough' },
   controls: { ask: 'Do the controls do anything?', clean: 'Every control does something' },
   rate: { ask: 'Does it sound the same at any sample rate?', clean: 'It sounds the same at 44.1 and 48 kHz' },
+  clean: { ask: 'Does it sound clean?', clean: 'No aliasing, and no clicks when a control moves' },
+  level: { ask: 'Is its level right?', clean: 'Its level is right, dry and up to full scale' },
+  blocks: { ask: 'Does it play every change on time?', clean: 'Notes and changes land on their own sample' },
 };
 export const NOT_CHECKED_WORDS: Record<NonNullable<AddCheckReport['checks'][number]['why']>, string> = {
   time: 'Not checked: the few seconds Cyber gives the checks ran out. Check again to run it.',
   kind: 'Not checked: this kind of plugin makes no sound of its own.',
   error: 'Not checked: the check itself could not run.',
+  effects: 'Not checked: this check is for effects.',
 };
 
 export const CARD_WORDS = {
@@ -72,6 +76,12 @@ export const CARD_WORDS = {
   trimOn: (db: number) => `Safe level on: tracks you make with it start ${Math.abs(db)} dB quieter. Its own sound is unchanged.`,
   trimOff: 'Turn the safe level off',
   improved: 'Since the last version',
+  // 1.1006: a version with no report kept on this device (made before 1.914, or on another device) is checked only on a press.
+  check: 'Check its sound',
+  notYet: 'Cyber has not checked this version on this device yet. It checks only when you ask: it plays the plugin for a few seconds.',
+  // 1.1006: Improve its sound, a new version asked through Change it… (the findings and, on the first sound kit, the move to the second).
+  improve: 'Improve its sound',
+  improveHow: 'Improve its sound writes the next version\'s request for you: what Cyber found, and better sound blocks where the plugin can use them. The version you have stays.',
 } as const;
 
 export interface FindingWords {
@@ -125,6 +135,11 @@ export function findingWords(f: AddFinding, kind: AddCheckReport['kind']): Findi
     case 'rate-delay': return { sentence: `Its echo is a fixed number of samples, so it is ${ms(n.s48 ?? 0)} on one computer's setting and ${ms(n.s441 ?? 0)} on another's.`, todo: 'Ask your AI to size delays in seconds, from the sample rate it is given.', ai: `A click came back ${n.frames} samples later at both 48 kHz and 44.1 kHz (${ms(n.s48 ?? 0)} and ${ms(n.s441 ?? 0)}). Size every delay in activate from the rate it gives: frames = <i32>(seconds × this.sampleRate), and allocate the buffer for the highest rate (96 kHz).` };
     case 'subnormal': return { sentence: 'In silence it keeps working on vanishingly small numbers, which uses the computer for nothing.', todo: 'Ask your AI to set tiny leftover values to zero.', ai: `In silence after its sound ended, the module stored ${n.stores} subnormal floats a second (rule EST-C027): a filter's memory, an envelope or a feedback sample decaying for ever. Set every value that feeds back on itself to 0 when its absolute value is below 1e-20.` };
     case 'window-params': return { sentence: `Its window has ${n.missing === 1 ? 'a control' : 'controls'} for ${n.missing === 1 ? 'a parameter' : 'parameters'} the plugin does not have, so ${n.missing === 1 ? 'it does' : 'they do'} nothing.`, todo: 'Ask your AI to make the window and the sound use the same parameters.', ai: `The window names parameter ids the plugin does not have: ${list(f.names, 12)}. Every \`param="<id>"\` in ui/index.html and every id given to est.get, est.set, est.param, est.begin and est.end in ui/ui.js must be an id of a parameter the sound code declares (ids start at 0).` };
+    case 'aliasing': return { sentence: `It adds aliasing: a 15 kHz tone through it comes out with a tone at ${Math.round(n.spurHz ?? 0)} Hz that was not in it, at ${dbfs(n.spur ?? 0)}.`, todo: f.severity === 'note' ? 'Faint. If you want it cleaner, ask your AI to oversample its distortion.' : 'If it is not meant to sound lo-fi, ask your AI to oversample its distortion.', ai: `A 15 kHz sine at −1 dBFS went in (48 kHz); every harmonic of it is past Nyquist, so any peak below Nyquist other than 15 kHz is aliasing. The output had ${dbfs(n.spur ?? 0)} at ${(n.spurHz ?? 0).toFixed(0)} Hz, where a harmonic folds back (rule EST-C041: at most ${dbfs(n.limit ?? 0)}; Blackman-Harris windowed FFT, 16384 points). A nonlinearity (a waveshaper, a clipper, saturation, a compressor whose gain follows the waveform, a bit or rate reduction) makes harmonics above half the sample rate: run it oversampled (4× up, a half-band low-pass, the shaper, low-pass, 4× down) or use first-order antiderivative anti-aliasing (ADAA), smooth a compressor's gain so it does not follow single cycles, and keep a hard clip out of the signal path. If the grit is the point (a lo-fi effect), keep it.` };
+    case 'sweep-click': return { sentence: `It clicks when ${(n.named ?? 1) === 1 ? 'this control moves' : 'these controls move'} while sound plays: ${list(f.names, 3)}.`, todo: 'Ask your AI to smooth its controls.', ai: `${n.key !== undefined ? `A note held at key ${n.key} (440 Hz)` : `A steady ${n.toneHz ?? 440} Hz sine at −12 dBFS going in`} played while each of these parameters, alone, was swept from minimum to maximum over 0.5 s, a change every 256 samples: ${list(f.names, 8)}. High-passed at 2 kHz, the output stepped by ${dbfs(n.slew ?? 0)} in one sample ${(n.at ?? 0).toFixed(3)} s in, ${Math.round((n.slew ?? 0) / Math.max(n.held ?? 1e-9, 1e-9))} times the largest step with the parameter held at its minimum, middle or maximum (rule EST-C042). A value applied at once makes a step in the sound: smooth every parameter that reaches the audio per sample (a one-pole: current += (target − current) × (1 − exp(−1 / (0.01 × sampleRate))), about 10 ms), move a delay's read position gradually with interpolation (never jump it), crossfade when a length or a mode changes, and compute filter coefficients from the smoothed value.` };
+    case 'event-timing': return { sentence: `It ${f.names?.length ? `applies a change to ${list(f.names, 1)}` : 'starts a note'} at the edge of a block of audio instead of on its own sample${(n.early ?? 0) > 0 ? `, up to ${ms((n.early ?? 0) / 48000)} early` : ''}, so timing wobbles.`, todo: 'Ask your AI to handle each event at its own sample.', ai: `The same ${f.names?.length ? `change of ${list(f.names, 1)}` : 'note (key 60)'} at samples 0, 17 and 113 of a 128-sample block, each in a fresh instance: the output answered ${[n.at0, n.at17, n.at113].map(d => `${d} samples`).join(', ')} after the event (rule EST-C043: never before it, and the same within 64 samples wherever the event falls). Events carry a time inside the block: render up to each event's time, apply it, then render on (split the block at h->time), never apply every event at the block's start or end.` };
+    case 'dry-level': return { sentence: `Set fully dry, it changes the level: the sound comes out ${Math.abs(n.db ?? 0).toFixed(1)} dB ${(n.db ?? 0) < 0 ? 'quieter' : 'louder'} than it went in.`, todo: 'Ask your AI to keep the dry sound at its own level.', ai: `With ${list(f.names, 1)} at ${n.dry} (fully dry) and every other parameter at its default, a 1 kHz sine at −18 dBFS came out ${(n.db ?? 0) >= 0 ? '+' : '−'}${Math.abs(n.db ?? 0).toFixed(2)} dB from its input level (rule EST-C044: within ±${n.tolerance ?? 0.5} dB). At fully dry the output must be the input: mix as out = dry × (1 − mix) + wet × mix (or an equal-power law whose dry gain is exactly 1 at mix 0), with any output gain at 0 dB by default.` };
+    case 'ceiling': return { sentence: `It has a hidden ceiling: however loud the sound going in, it never comes out above ${dbfs(10 ** ((n.ceilingDb ?? 0) / 20))}, so loud parts are clipped flat.`, todo: 'Ask your AI to remove the clip, or to say it is a limiter.', ai: `A 1 kHz tone stepped from −60 to +18 dBFS (3 dB steps) came out flat at ${(n.ceilingDb ?? 0).toFixed(1)} dBFS from an input of ${n.fromDb} dBFS up (rule EST-C045): a hard clip below full scale somewhere in the chain, for example a clamp before a compressor, so the compressor never sees the peaks. Remove the clamp from inside the chain (keep at most a final safety clamp at ±1, 0 dBFS), or if the plugin is meant to limit, say so: add "limiter" to est.json's features and give it a Ceiling control.` };
     case 'stopped': return { sentence: 'It stopped while Cyber was testing it.', todo: 'Ask your AI to fix what stops it.', ai: `The plugin stopped during the checks (${clean(f.detail, 200)}). An array index out of range, a null object, or a division of whole numbers by 0: check every index against its buffer's length, allocate every buffer in activate(), and wrap delay positions.` };
   }
 }
@@ -196,6 +211,7 @@ export function messageForAi({ report, plugin, sources, excerpts: kept }: AiMess
   });
   const measured: string[] = [];
   if (report.level) measured.push(`level at the defaults: peak ${dbfs(report.level.peak)}, average ${dbfs(report.level.rms)}`);
+  if (report.curve?.length) measured.push(`output peak for a 1 kHz tone from −60 to +18 dBFS in 3 dB steps: ${report.curve.map(x => (x <= -200 ? 'silence' : x.toFixed(1))).join(', ')} dBFS`);
   if (report.load.length) measured.push(`work per block: ${report.load.map(l => `${l.voices ? `${l.voices} ${plural(l.voices, 'note')}` : 'full input'} ${pct(l.mean)}`).join(', ')} of the budget (stopped at ${pct(HEAVY_STOP)})`);
   if (measured.length) lines.push('What Cyber measured:', ...measured.map(x => `- ${x}`), '');
   const clear = report.checks.filter(c => c.status === 'clean').map(c => CHECK_WORDS[c.id].clean.toLowerCase());
@@ -253,6 +269,11 @@ export const FIXED_WORDS: Record<AddFinding['code'], string> = {
   'subnormal': 'It rests in silence now.',
   'window-params': 'The window and the sound use the same parameters now.',
   'stopped': 'It no longer stops under test.',
+  'aliasing': 'It no longer adds aliasing.',
+  'sweep-click': 'Its controls move without a click now.',
+  'event-timing': 'Every event lands on its own sample now.',
+  'dry-level': 'Fully dry, it keeps the level now.',
+  'ceiling': 'It no longer clips below full scale.',
 };
 
 /** The validator's line for a finding (`est validate`, a warning): the sentence and what was measured. */

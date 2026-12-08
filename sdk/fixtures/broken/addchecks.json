@@ -63,5 +63,30 @@
     "name": "addcheck-noend",
     "module": "wasm/addcheck-noend.wasm",
     "rule": "EST-C024"
+  },
+  {
+    "name": "addcheck-mix-alias",
+    "module": "wasm/addcheck-mix-alias.wasm",
+    "rule": "EST-C041"
+  },
+  {
+    "name": "addcheck-mix-zipper",
+    "module": "wasm/addcheck-mix-zipper.wasm",
+    "rule": "EST-C042"
+  },
+  {
+    "name": "addcheck-mix-events",
+    "module": "wasm/addcheck-mix-events.wasm",
+    "rule": "EST-C043"
+  },
+  {
+    "name": "addcheck-mix-unity",
+    "module": "wasm/addcheck-mix-unity.wasm",
+    "rule": "EST-C044"
+  },
+  {
+    "name": "addcheck-mix-ceiling",
+    "module": "wasm/addcheck-mix-ceiling.wasm",
+    "rule": "EST-C045"
   }
 ]

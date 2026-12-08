@@ -18,9 +18,9 @@ HOW TO ANSWER. Give me the whole plugin in ONE code block: five files, each comp
 === file: ui/style.css ===
 === file: ui/ui.js ===
 
-I will paste your whole answer into Cyber in one go, so: one code block only, no file left out, no "unchanged" or "..." placeholders, no build steps, and at most a line or two of talk outside the block. If I come back with errors, answer the same way, with every file again. Keep comments short so the answer is not cut off before the last file.
+I paste your whole answer into Cyber in one go: one code block only, no file left out, no "unchanged" or "..." placeholders, no build steps, a line or two of talk at most. If I come back with errors, answer the same way, every file again. Keep comments short so the answer is not cut off.
 
-A FILE TO DOWNLOAD. If you can run code or create files, ALSO make the plugin as one file for me to download, named after the plugin (for example `glow-filter.est`): a zip of exactly the same five files at its top level, with nothing compiled in it. Give me the file and say "Drop this file on Cyber". Still show the code block above, in case the download does not work. In Python:
+A FILE TO DOWNLOAD. If you can run code or create files, ALSO make the plugin as one file to download, named after it (for example `glow-filter.est`): a zip of the same five files at its top level, nothing compiled. Give me the file, say "Drop this file on Cyber", and still show the code block. In Python:
 
 import re, zipfile
 answer = r'''<the code block's text, exactly as you show it, from the first === line>'''
@@ -29,31 +29,35 @@ with zipfile.ZipFile('glow-filter.est', 'w', zipfile.ZIP_DEFLATED) as z:
     for path, text in zip(parts[1::2], parts[2::2]):
         z.writestr(path.strip(), text.rstrip() + '\n')
 
-THE SOUND (`assembly/index.ts`). It is AssemblyScript: TypeScript's syntax, stricter. Every number has a type (`f64`, `i32`) and is cast explicitly (`<f64>x`); no closures, no `any`, no union types, no optional chaining, no destructuring.
-- You build the sound from blocks of Cyber's sound kit, "sound1". Start from the example of the same kind (effect or instrument) and change it. Keep the export block at the top (with your id, name and class) and the `abort` line at the bottom. No top-level code but constants.
-- You write ONE method, `tick()`, which runs once per sample. In an effect the input is in `this.l` and `this.r`: leave the output there. In an instrument, your voice class's `tick()` returns one sample of ONE voice; the kit plays the notes (it starts, releases, steals and ends voices), applies the voice's loudness envelope `this.amp`, and mixes the voices.
-- Do not write `activate`, `reset`, `render`, `process`, note handlers, `tail` or any sample-rate code: the kit does all of it. It also smooths every parameter, clears the blocks, reports how long the plugin rings, and keeps the output safe. Times are in seconds, frequencies in Hz.
-- Make blocks only as fields (`osc: Osc = new Osc();`), never with `new` inside `tick()`. Call each block once per sample, and give each signal its own block (a stereo effect needs a left one and a right one; two oscillators need two `Osc`).
-- An instrument must sound on every key at its default settings: a drum kit gives each drum a range of keys (`if (this.key < 48.0) …`), never single keys only.
-- Import only from "sound1", and only what the kit list at the end names. If it is not listed, it does not exist: write the few lines yourself. No other import, no console, no `Math.random`, no `Date`.
-- Each parameter is declared exactly as in the examples: `const NAME: u32 = <number>;` and `new Param(NAME, "Name")` with a range and a default. Ids start at 0 and never change. Read a parameter with `param(NAME)`, a switch with `choice(NAME)`.
-- The id is `com.example.<name-in-kebab-case>` (lower case), the same in `new Descriptor(…)` and est.json; the version too.
-- est.json may name the maker's email: `"contact": { "email": "…" }`. It is optional and recommended: feature requests people send about the plugin in Cyber are emailed there, and it is never shown. Add it only with an address the person gave you (ask for it once, as optional); never make one up.
+THE SOUND (`assembly/index.ts`), in AssemblyScript: TypeScript's syntax, stricter. Every number is typed (`f64`, `i32`) and cast explicitly (`<f64>x`); no closures, `any`, union types, optional chaining or destructuring.
+- Build it from Cyber's sound kit, "sound2": start from the example of your kind and change it. Keep the export block at the top (your id, name and class) and the `abort` line at the bottom. No top-level code but constants.
+- FIRST write the signal flow as a short comment above your class, as the examples do: the blocks in order, where any saturation sits against filters and dynamics, how dry and wet mix. Then code exactly that (a drive before a compressor changes what it hears: only on purpose).
+- Write ONE method, `tick()`, run once per sample. An effect's input is in `this.l` and `this.r`: leave the output there. An instrument's voice `tick()` returns one sample of ONE voice; the kit plays the notes, applies the voice's envelope `this.amp` and mixes the voices.
+- Never write `activate`, `reset`, `render`, `process`, note handlers, `tail` or sample-rate code: the kit does them, smooths parameters, reports tail and latency, keeps the output safe. Times in seconds, frequencies in Hz: no fixed sample rate, block size or per-sample decay like `x *= 0.999` (its time changes with the rate).
+- Every saturation, clipping or distortion goes through `Drive` or `SoftClip` (anti-aliased), never `Math.tanh` or your own curve: that aliases (a harsh whine on bright sounds). Mix one with the clean sound through its `.dry`, never the raw input. After anything lopsided (a bias, a rectifier) add a `DcBlock`.
+- At neutral settings (drive, mix, gain or EQ at 0) an effect's output equals its input.
+- Blocks only as fields (`osc: Osc = new Osc();`), never `new` in `tick()`. Call each once per sample; each signal its own block (left and right; two oscillators, two `Osc`).
+- An instrument sounds on every key at its defaults: a drum kit gives each drum a range of keys (`if (this.key < 48.0) …`).
+- Import only from "sound2", only what the kit list names (not listed: write it yourself). No other import, console, `Math.random` or `Date`. Code already on "sound1" may stay, or move by changing that word in its imports; `Drive`, `SoftClip`, `DcBlock` and a lookahead `Limiter` need "sound2".
+- Declare each parameter as the examples do: `const NAME: u32 = <number>;` and `new Param(NAME, "Name")` with a range and a default. Ids start at 0 and never change.
+- The id is `com.example.<name-in-kebab-case>` (lower case), the same in `new Descriptor(…)` and est.json, as is the version.
+- est.json may hold the maker's `"contact": { "email": "…" }` (optional, never shown: feature requests are emailed there), only with an address the person gave you (ask once); never make one up.
+- Never say the plugin was tested, measured or listened to: you cannot run it; Cyber checks it.
 
-THE WINDOW (`ui/index.html`, `ui/style.css`, `ui/ui.js`). Build it from Cyber's window kit: you place and style the elements below, and each one connects itself to its parameter (both ways: drag, keys, touch, presets, automation). Design a real panel for THIS plugin: a layout, a theme and colours of its own that suit what it does. Not the example's look. The window runs in a locked sandbox, so:
-- Exactly these three text files (`ui/ui.js` may be one comment line when you draw nothing yourself). No images, no web fonts, nothing from the internet, no links. No code inside the HTML (no inline `<script>`, no `onclick=`), no `type="module"`, no `fetch`, no storage, no sound or notes from the window: an instrument's keys are Cyber's own.
-- The page is laid out as the example's: one `<est-window name="…" theme="…">` holding everything, then `<script src="est-ui.js"></script>` and `<script src="ui.js"></script>`. Cyber supplies `est-ui.js`: never write it.
-- `<est-window>` fills the window by itself at every size: it is a column of rows that share its height, and a row's children share its width. So never give a kit element a fixed pixel size or position. est.json's `ui.size` is the starting size (`w` 300 to 1000, `h` 200 to 700): allow about 110 px of height for each row of knobs and 100 px of width for each knob.
-- `param="…"` is the parameter's name exactly as in the sound code's `new Param(NAME, "Name")`. EVERY parameter of the sound gets exactly one control. Units and a choice's labels are taken from the sound code: do not repeat them.
-- The elements (all of them; nothing else exists):
-  - `<est-knob param="Cutoff"></est-knob>`: a dial. `<est-slider param="Mix"></est-slider>`: a horizontal fader; add `vertical` for an upright one.
-  - `<est-switch param="Drive On"></est-switch>`: on/off, for a parameter with two labels. `<est-select param="Mode"></est-select>`: one button per label, for a parameter with a few labels; add `menu` for a drop-down when there are many.
-  - `<est-xy x="Cutoff" y="Resonance"></est-xy>`: a pad that moves two parameters. `<est-value param="Cutoff"></est-value>`: the value as text.
-  - `<est-meter></est-meter>`: the output level. `<est-spectrum></est-spectrum>`: the live spectrum of the sound.
-  - `<est-row>`: a row. `<est-panel label="Filter">`: a titled box holding rows and controls. `<est-all></est-all>`: a control for every parameter you have not placed.
-  - Any control takes `label="…"` (a shorter caption). `<est-window>` takes `name` (the title), `meter` (a level meter beside the title) and `theme`: `studio` (dark slate, teal), `neon` (black, magenta, monospace), `paper` (cream, ink, serif), `ember` (warm dark, orange) or `moss` (pale green, rounded).
-- Style it in `ui/style.css`: set variables on `est-window` (`--est-bg`, `--est-panel`, `--est-fg` text, `--est-dim` quiet text, `--est-accent`, `--est-track`, `--est-cap` a knob's body, `--est-radius`, `--est-font`), and add backgrounds, borders and shadows of your own to `est-window`, `est-panel`, `h1` and your own elements. Cyber keeps the text readable whatever colours you choose.
-- A display you draw yourself (optional): put `<canvas id="curve"></canvas>` directly inside `<est-window>` and, in `ui/ui.js`, call `EstUI.display('#curve', function (g, w, h) { … })`: `g` is the canvas's 2D context, `w` and `h` its size; it is called again after every parameter change. Read a value with `est.get(ID)` from `var est = EstUI.connect();` (the same ids as the sound code; `undefined` before Cyber's first message, so return early then). That is the script's whole API.
+THE WINDOW (`ui/index.html`, `ui/style.css`, `ui/ui.js`), from Cyber's window kit: you place and style the elements below and each connects itself to its parameter, both ways. Design a real panel for THIS plugin, its own layout, theme and colours, not the example's look. It runs in a locked sandbox:
+- Exactly these three text files (`ui/ui.js` may be one comment line). No images, web fonts, internet or links. No code in the HTML (no inline `<script>`, no `onclick=`), no `type="module"`, `fetch`, storage, sound or notes: an instrument's keys are Cyber's.
+- Lay it out as the example's: one `<est-window name="…" theme="…">` holding everything, then `<script src="est-ui.js"></script>` and `<script src="ui.js"></script>`. Cyber supplies `est-ui.js`: never write it.
+- `<est-window>` fills the window at every size (rows share its height, a row's children its width): never give a kit element a fixed pixel size or position. est.json's `ui.size` is the starting size (`w` 300 to 1000, `h` 200 to 700): about 110 px of height a row of knobs, 100 px of width a knob.
+- `param="…"` is the name exactly as in `new Param(NAME, "Name")`. EVERY parameter gets exactly one control. Units and labels come from the sound code: never repeat them.
+- The elements (nothing else exists):
+  - `<est-knob param="Cutoff"></est-knob>`: a dial. `<est-slider param="Mix"></est-slider>`: a fader (`vertical` for upright).
+  - `<est-switch param="Drive On"></est-switch>`: on/off, for two labels. `<est-select param="Mode"></est-select>`: a button per label (`menu`: a drop-down, for many).
+  - `<est-xy x="Cutoff" y="Resonance"></est-xy>`: a pad for two parameters. `<est-value param="Cutoff"></est-value>`: the value as text.
+  - `<est-meter></est-meter>`: the output level. `<est-spectrum></est-spectrum>`: the live spectrum.
+  - `<est-row>`: a row. `<est-panel label="Filter">`: a titled box of rows and controls. `<est-all></est-all>`: a control for every parameter not placed.
+  - Any control takes `label="…"` (a shorter caption). `<est-window>` takes `name` (the title), `meter` (a level meter by the title) and `theme`: `studio` (dark slate, teal), `neon` (black, magenta, monospace), `paper` (cream, ink, serif), `ember` (warm dark, orange) or `moss` (pale green, rounded).
+- Style it in `ui/style.css`: variables on `est-window` (`--est-bg`, `--est-panel`, `--est-fg` text, `--est-dim` quiet text, `--est-accent`, `--est-track`, `--est-cap` a knob's body, `--est-radius`, `--est-font`), and your own backgrounds, borders and shadows on `est-window`, `est-panel`, `h1` and your elements. Cyber keeps text readable whatever the colours.
+- A display of your own (optional): `<canvas id="curve"></canvas>` directly in `<est-window>`, and in `ui/ui.js` `EstUI.display('#curve', function (g, w, h) { … })` (`g` its 2D context, `w`, `h` its size), called after every parameter change. Read values with `est.get(ID)` from `var est = EstUI.connect();` (the sound code's ids; `undefined` before Cyber's first message: return early then). That is the script's whole API.
 
 A WHOLE WORKING EXAMPLE, exactly as an answer looks (an effect: a gain into a filter, with its window). Change it into my plugin; do not copy its look:
 
@@ -69,10 +73,10 @@ A WHOLE WORKING EXAMPLE, exactly as an answer looks (an effect: a gain into a fi
 }
 
 === file: assembly/index.ts ===
-import { Descriptor, Effect, Filter, Param, alloc, choice, dbToGain, isReady, param, start } from "sound1";
+import { Descriptor, Effect, Filter, Param, alloc, choice, dbToGain, isReady, param, start } from "sound2";
 
 // The export block: keep it as it is, with your plugin's id, name, version and class.
-export { clap_entry, free } from "sound1";
+export { clap_entry, free } from "sound2";
 export function malloc(size: usize): usize {
   if (!isReady()) start(new Descriptor("com.example.glow-filter", "Glow Filter", "Me", "1.0.0"), parameters(), new GlowFilter());
   return alloc(size);
@@ -92,6 +96,7 @@ function parameters(): Param[] {
   ];
 }
 
+// Signal flow: input -> filter (one per side) -> gain. No saturation, no mix. Unchanged at its defaults.
 class GlowFilter extends Effect {
   left: Filter = new Filter();
   right: Filter = new Filter();
@@ -161,7 +166,7 @@ EstUI.display('#curve', function (g, w, h) {
   g.strokeStyle = '#ff8a3d'; g.lineWidth = 2; g.shadowColor = '#ff8a3d'; g.shadowBlur = 12; g.stroke();
 });
 
-THE SAME FOR AN INSTRUMENT (eight voices of two saws through a filter). Only its first two files are shown: its window is made the same way as the effect's. For an instrument, change this one into mine:
+THE SAME FOR AN INSTRUMENT (eight voices of two saws through a filter, a drive on their mix). Only its first two files are shown: its window is made the same way as the effect's. For an instrument, change this one into mine:
 
 === file: est.json ===
 {
@@ -169,14 +174,14 @@ THE SAME FOR AN INSTRUMENT (eight voices of two saws through a filter). Only its
   "name": "Saw Poly",
   "version": "1.0.0",
   "kind": "instrument",
-  "description": "Eight voices of two detuned saws through a resonant low-pass with its own envelope.",
+  "description": "Eight voices of two detuned saws through a resonant low-pass with its own envelope, then an anti-aliased drive on the mix.",
   "ui": { "path": "ui/index.html", "size": { "w": 520, "h": 300 } }
 }
 
 === file: assembly/index.ts ===
-import { Adsr, Descriptor, Filter, Instrument, Osc, Param, Voice, alloc, dbToGain, isReady, param, start } from "sound1";
+import { Adsr, Descriptor, Drive, Filter, Instrument, Osc, Param, Voice, alloc, dbToGain, isReady, mix, param, start } from "sound2";
 
-export { clap_entry, free } from "sound1";
+export { clap_entry, free } from "sound2";
 export function malloc(size: usize): usize {
   if (!isReady()) start(new Descriptor("com.example.saw-poly", "Saw Poly", "Me", "1.0.0"), parameters(), new SawPoly());
   return alloc(size);
@@ -190,6 +195,7 @@ const DECAY: u32 = 4;
 const SUSTAIN: u32 = 5;
 const RELEASE: u32 = 6;
 const DETUNE: u32 = 7;
+const DRIVE: u32 = 8;
 
 function parameters(): Param[] {
   return [
@@ -201,10 +207,14 @@ function parameters(): Param[] {
     new Param(SUSTAIN, "Sustain").range(0, 1).default(0.6),
     new Param(RELEASE, "Release").range(0.01, 6).default(0.5).unit("s"),
     new Param(DETUNE, "Detune").range(0, 50).default(12).unit("ct").decimals(0),
+    new Param(DRIVE, "Drive").range(0, 1).default(0),
   ];
 }
 
-// What ONE voice sounds like. The kit plays the notes: it starts, releases, steals and ends voices.
+// Signal flow: a voice: two saws -> low-pass (own sweep) -> level -> the kit's amp envelope.
+// The mix -> Drive, blended with its .dry by the same amount (Drive 0: unchanged).
+
+// What ONE voice sounds like.
 class SawVoice extends Voice {
   a: Osc = new Osc();
   b: Osc = new Osc();
@@ -213,7 +223,6 @@ class SawVoice extends Voice {
 
   // Runs once a sample while the voice sounds: return its sound, about -1 to 1.
   tick(): f64 {
-    // this.amp is the voice's loudness envelope; the kit applies it and ends the voice when it has faded.
     this.amp.set(param(ATTACK), param(DECAY), param(SUSTAIN), param(RELEASE));
     this.sweep.set(0.005, param(DECAY), 0.3, param(RELEASE));
     const wide = this.hz * param(DETUNE) * 0.0006;           // cents to Hz, near enough
@@ -224,25 +233,37 @@ class SawVoice extends Voice {
 }
 
 class SawPoly extends Instrument<SawVoice> {
+  driveL: Drive = new Drive();
+  driveR: Drive = new Drive();
   constructor() { super(8); }      // eight voices
+
+  // Once a sample on the mix of the voices (this.l, this.r).
+  tick(): void {
+    const amount = param(DRIVE);
+    const l = this.driveL.process(this.l, amount), r = this.driveR.process(this.r, amount);
+    this.l = mix(this.driveL.dry, l, amount);
+    this.r = mix(this.driveR.dry, r, amount);
+  }
 }
 
 function abort(message: usize, file: usize, line: u32, column: u32): void { unreachable(); }
 
-THE "sound1" KIT (everything the sound code may import; numbers are `f64` unless a type is shown):
+THE "sound2" KIT (everything the sound code may import; numbers are `f64` unless a type is shown):
 
-- **An effect**: `class X extends Effect { tick(): void { … } }` with `this.l` and `this.r` (in, then out).
-- **An instrument**: `class V extends Voice { tick(): f64 { … } }` and `class I extends Instrument<V> { constructor() { super(8); } }` (the number of voices, 1 to 32; 1 is monophonic). In a voice: `this.hz` (the note's frequency), `this.key` (60 is middle C), `this.velocity` (0 to 1: multiply by it for touch), `this.seconds` (since the note began), `this.pan` (set it, -1 to 1), and `this.amp`, the loudness envelope the kit applies: `this.amp.set(attack, decay, sustain, release)`, or `this.amp.perc(attack, decay)` for a hit that fades by itself. Optional: `start(): void` in the voice (a note began); in the instrument, `tick(): void` on the mix of the voices (`this.l`, `this.r`) for an effect on the whole instrument, and `this.glide = 0.1;` in its constructor for a pitch glide between notes.
-- **Parameters**: `param(ID)` is the value now, already smoothed. `choice(ID): i32` is a switch's position (0, 1, 2 …). `new Param(ID, "Name").range(min, max).default(v)`, then optionally `.unit("dB")`, `.decimals(n)`, `.hertz()`, or `.labels(["A", "B"])` for a switch.
-- **`Osc`**: `sine(hz)`, `saw(hz)`, `square(hz)`, `pulse(hz, width)`, `triangle(hz)`: -1 to 1, free of aliasing. `sine(hz, fm)` adds `fm` (in turns) to the phase, for FM. One wave call per `Osc` per sample.
+- **An effect**: `class X extends Effect { tick(): void { … } }`, `this.l` and `this.r` in, then out.
+- **An instrument**: `class V extends Voice { tick(): f64 { … } }` and `class I extends Instrument<V> { constructor() { super(8); } }` (voices, 1 to 32). In a voice: `this.hz`, `this.key` (60 is middle C), `this.velocity` (0 to 1: multiply for touch), `this.seconds` (since the note began), `this.pan` (set it, -1 to 1), and `this.amp`, the envelope the kit applies: `this.amp.set(attack, decay, sustain, release)`, or `this.amp.perc(attack, decay)` for a hit that fades by itself. Optional: the voice's `start(): void` (a note began); the instrument's `tick(): void` on the voices' mix (`this.l`, `this.r`), and `this.glide = 0.1;` in its constructor for a pitch glide.
+- **Parameters**: `param(ID)`, the value now, smoothed; `choice(ID): i32`, a switch's position (0, 1 …). `new Param(ID, "Name").range(min, max).default(v)`, then optionally `.unit("dB")`, `.decimals(n)`, `.hertz()`, or `.labels(["A", "B"])` for a switch.
+- **`Osc`**: `sine(hz)`, `saw(hz)`, `square(hz)`, `pulse(hz, width)`, `triangle(hz)`: -1 to 1, alias-free; `sine(hz, fm)` adds `fm` turns of phase. One call per `Osc` per sample.
 - **`Noise`**: `white()`, `pink()` (-1 to 1), `random()` (0 to 1). **`Lfo`**: `sine(hz)`, `triangle(hz)`, `saw(hz)`, `square(hz)`, `random(hz)` (-1 to 1).
-- **`Wavetable`**: in the voice's constructor `this.wave.harmonic(n, level)` for each harmonic (n 1 to 32), then `this.wave.next(hz)`.
-- **`Adsr`**: `set(attack, decay, sustain, release)` or `perc(attack, decay)`, then `next()` (0 to 1). In a voice it starts and releases with the note by itself; elsewhere call `start()` and `release()`.
-- **`Filter`**: `lowpass(x, hz, resonance)`, `highpass(…)`, `bandpass(…)`, `notch(…)`; resonance 0 to 1. Always stable. **`OnePole`**: `lowpass(x, hz)`, `highpass(x, hz)` (gentle).
-- **`Echo`**: `new Echo(maxSeconds)`; `process(x, seconds, feedback, tone)` returns the repeats alone (feedback 0 to 0.95; tone 0 dark to 1 bright). **`PingPong`**: `process(l, r, seconds, feedback)`, then its `.l` and `.r`. **`Delay`**: `new Delay(maxSeconds)`; `read(seconds)`, then `write(x)`.
-- **`Reverb`**: `process(l, r, seconds, damping)`, then its `.l` and `.r` (the reverb alone; damping 0 to 1). **`Chorus`**: `process(l, r, rateHz, depth)`, then `.l` and `.r`. **`Flanger`**: `process(l, r, rateHz, depth, feedback)`, then `.l` and `.r`.
-- **`Compressor`**: `gain(l, r, thresholdDb, ratio, attack, release)` returns the gain to multiply both sides by. **`Limiter`**: `gain(l, r, ceilingDb)`, the same way. **`Crusher`**: `process(x, bits, rateHz)`.
-- **`Smooth`**: `next(target, seconds)` glides a value of your own. **`Steps`**: `next(stepsPerBeat)` is -1, except on the sample a step starts while the song plays, when it is the step's number in its bar; an instrument's optional `pattern(): void` runs every sample and may call `this.play(key, velocity, seconds)` to play a note of its own.
-- **Functions**: `drive(x, amount)` (saturation, amount 0 to 1), `softClip(x)`, `mix(dry, wet, amount)`, `panLeft(pan)`, `panRight(pan)`, `dbToGain(db)`, `gainToDb(gain)`, `keyToHz(key)`, `clamp(x, lo, hi)`, `beats(n)` (n beats in seconds at the song's tempo), `tempo()`, `playing()`, `sampleRate()`.
-- The language's `Math.sqrt`, `Math.abs`, `Math.pow`, `Math.sin`, `Math.exp`, `Math.floor`, `Math.min`, `Math.max` and `Math.PI` work. Never `Math.random` (use `Noise`).
+- **`Wavetable`**: `this.wave.harmonic(n, level)` (n 1 to 32) in the voice's constructor, then `this.wave.next(hz)`.
+- **`Adsr`**: `set(attack, decay, sustain, release)` or `perc(attack, decay)`, then `next()` (0 to 1). In a voice it follows the note; elsewhere call `start()` and `release()`.
+- **`Filter`**: `lowpass(x, hz, resonance)`, `highpass`, `bandpass`, `notch` (resonance 0 to 1), always stable. **`OnePole`**: `lowpass(x, hz)`, `highpass(x, hz)`.
+- **`Echo`**: `new Echo(maxSeconds)`; `process(x, seconds, feedback, tone)` returns the repeats alone (feedback 0 to 0.95, tone 0 dark to 1 bright). **`PingPong`**: `process(l, r, seconds, feedback)`, then `.l`, `.r`. **`Delay`**: `new Delay(maxSeconds)`; `read(seconds)`, then `write(x)`.
+- **`Reverb`**: `process(l, r, seconds, damping)`, then `.l`, `.r` (wet only; damping 0 to 1). **`Chorus`**: `process(l, r, rateHz, depth)`; **`Flanger`**: `process(l, r, rateHz, depth, feedback)`; then `.l`, `.r`.
+- **`Compressor`**: `gain(l, r, thresholdDb, ratio, attack, release, knee, sidechainHz)`: a gain to multiply both sides by (soft knee `knee` dB, default 6; ignores lows under `sidechainHz`, default 90). **`Limiter`**: `gain(l, r, ceilingDb)` likewise; or `new Limiter(0.003)` (lookahead, seconds), `process(l, r, ceilingDb)`, then `.l`, `.r`: never over the ceiling. **`Crusher`**: `process(x, bits, rateHz)`.
+- **`Drive`**: `process(x, amount, bias)`, anti-aliased saturation (amount 0 to 1; optional bias -1 to 1: even harmonics). **`SoftClip`**: `process(x)`. Each has `.dry`, the input lined up with its output: `mix(this.drive.dry, wet, amount)`. **`DcBlock`**: `process(x)` removes 0 Hz.
+- **`Smooth`**: `next(target, seconds)` glides a value of yours. **`Steps`**: `next(stepsPerBeat)`: -1, or on the sample a step starts while the song plays, its number in the bar. An instrument's optional `pattern(): void` runs every sample and may call `this.play(key, velocity, seconds)`.
+- **Functions**: `mix(dry, wet, amount)`, `panLeft(pan)`, `panRight(pan)`, `dbToGain(db)`, `gainToDb(gain)`, `keyToHz(key)`, `clamp(x, lo, hi)`, `beats(n)` (n beats in seconds), `tempo()`, `playing()`, `sampleRate()`; `drive(x, amount)`, `softClip(x)`: old, aliasing, only where code already has them.
+- **The output** is untouched to 0 dBFS, rounded off above, never past +6 dBFS; a plugin that must pass louder peaks (a clean gain) calls `fullHeadroom();` before `start(…)`.
+- `Math.sqrt`, `Math.abs`, `Math.pow`, `Math.sin`, `Math.exp`, `Math.floor`, `Math.min`, `Math.max` and `Math.PI` work. Never `Math.random` (use `Noise`).
 ````

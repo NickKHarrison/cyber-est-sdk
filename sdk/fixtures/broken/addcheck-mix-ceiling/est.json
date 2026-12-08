@@ -1,0 +1,55 @@
+{
+  "est": 1,
+  "id": "org.cyber.est.addcheck-mix-ceiling",
+  "version": "1.0.0",
+  "name": "Add Check Mix (ceiling)",
+  "vendor": "Cyber",
+  "description": "A planted fault for the add-time checks: it clamps its output at -1.9 dBFS and does not say it limits (EST-C045).",
+  "license": "MIT",
+  "kind": "effect",
+  "features": [
+    "audio-effect",
+    "filter"
+  ],
+  "abi": {
+    "est": "1.0",
+    "clap": "1.2"
+  },
+  "module": {
+    "path": "module.wasm"
+  },
+  "audio": {
+    "inputs": [
+      {
+        "channels": 2
+      }
+    ],
+    "outputs": [
+      {
+        "channels": 2
+      }
+    ]
+  },
+  "notes": {
+    "inputs": 0,
+    "outputs": 0
+  },
+  "limits": {
+    "maxLatencyFrames": 0,
+    "memoryPagesMax": 64,
+    "tailSeconds": 0
+  },
+  "permissions": [],
+  "parameters": [
+    {
+      "id": 0,
+      "name": "Gain",
+      "unit": "dB"
+    },
+    {
+      "id": 1,
+      "name": "Mix",
+      "unit": "%"
+    }
+  ]
+}

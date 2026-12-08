@@ -45,6 +45,8 @@ typedef struct {
    const clap_host_t *host;
    double sample_rate;
    double level_db, release_ms, level, tone;
+   /* 1.1007 (EST-C042): Level reaches the sound through a 10 ms one-pole, per sample, so moving it never clicks. */
+   double level_now, level_coef;
    voice_t voices[VOICES];
    uint32_t clock;
 } synth_t;
@@ -166,8 +168,15 @@ __attribute__((noinline)) static double burn(double x) {
 }
 #endif
 
+static double level_at[128];
+
 static void render(synth_t *s, float *l, float *r, uint32_t from, uint32_t to, const clap_output_events_t *out) {
-   for (uint32_t i = from; i < to; i++) { l[i] = 0.0f; r[i] = 0.0f; }
+   if (to > 128) to = 128;
+   for (uint32_t i = from; i < to; i++) {
+      l[i] = 0.0f; r[i] = 0.0f;
+      s->level_now += (s->level - s->level_now) * s->level_coef;
+      level_at[i] = s->level_now;
+   }
    for (int k = 0; k < VOICES; k++) {
       voice_t *v = &s->voices[k];
       if (!v->active) continue;
@@ -209,7 +218,7 @@ static void render(synth_t *s, float *l, float *r, uint32_t from, uint32_t to, c
 #if defined(AC_HEAVY)
          w = burn(w);
 #endif
-         float y = (float)(w * v->env * v->velocity * s->level * amp);
+         float y = (float)(w * v->env * v->velocity * level_at[i] * amp);
 #if defined(AC_DC)
          y += 0.2f / VOICES * 4.0f * (float)v->env;
 #endif
@@ -382,6 +391,8 @@ static bool plugin_activate(const clap_plugin_t *p, double sr, uint32_t min_fram
    (void)min_frames; (void)max_frames;
    synth_t *s = (synth_t *)p->plugin_data;
    s->sample_rate = sr;
+   s->level_coef = 1.0 - est_exp(-1.0 / (0.01 * sr));
+   s->level_now = s->level;
    memset(s->voices, 0, sizeof(s->voices));
    return true;
 }

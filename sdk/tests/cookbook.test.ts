@@ -22,6 +22,10 @@ import { bytes, json, packed, repo } from './helpers';
 
 const ENTRIES = readdirSync(repo('sdk/cookbook'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort();
 const WRITE = process.env.EST_GOLDEN_WRITE === '1';
+/** 1.1007: the add-time checks' findings a recipe makes on purpose, each with why (never a defect waved through). */
+const BY_DESIGN: Record<string, Record<string, string>> = {
+  bitcrusher: { 'EST-C041': "a bit and rate reducer's aliasing is its sound (the check's own words: keep the grit when it is the point); its row in install/parity names it outByDesign too" },
+};
 const page = readFileSync(repo('sdk/docs/cookbook.md'), 'utf8');
 const llms = readFileSync(repo('sdk/llms.txt'), 'utf8');
 
@@ -37,7 +41,9 @@ describe.each(ENTRIES)('the cookbook\'s %s', entry => {
   it('passes est validate', async () => {
     const v = await validate({ dir: repo(dir) }, { module: repo(wasm) });
     // EST-P001, the timing budget, is a warning that a loaded machine can raise (as the reference plugins' test does).
-    expect(v.checks.filter(c => c.status === 'fail' || (c.status === 'warn' && c.rule !== 'EST-P001')), entry).toEqual([]);
+    // 1.1007: a warning a recipe makes on purpose is named here with its reason (any other warning still fails).
+    const byDesign = BY_DESIGN[entry] ?? {};
+    expect(v.checks.filter(c => c.status === 'fail' || (c.status === 'warn' && c.rule !== 'EST-P001' && !(c.rule in byDesign))), entry).toEqual([]);
     expect(v.ok).toBe(true);
   }, 60_000);
 

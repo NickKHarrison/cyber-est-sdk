@@ -5,6 +5,7 @@ import { Adsr, Ar, Biquad, Declick, Dice, Glide, Mode, OnePole, Ramp, StepClock,
 import { sinTurns } from "est";
 import { VoiceAllocator } from "../../voices";
 import { OldestVoiceAllocator } from "../../oldest";
+import { Shaper4x, shapeAdOf, shapeOf } from "../../shaper";
 
 const MAX = 1 << 20;
 const OUT = memory.data(MAX * 8, 16);
@@ -163,5 +164,22 @@ export function slotSet(which: i32, s: i32, state: i32, age: i32, owned: i32, wa
   v.state = state; v.age = <i64>age; v.owned = owned != 0; v.internal = owned == 0; v.waiting = waiting != 0;
 }
 export function slotPick(which: i32, protectPlayed: i32): i32 { return allocOf(which).pick(protectPlayed != 0); }
+
+// --- The anti-aliased shaper (1.1008) ---------------------------------------------------------------------
+
+const shaper = new Shaper4x();
+/** A sine (`hz`, `amp`) through shape(gain·x + bias): `aa` 1 the toolkit's Shaper4x, 0 the plain curve. Out: the
+ * shaped samples in [0, n), the dry path in [n, 2n). */
+export function shaperTone(n: i32, hz: f64, amp: f64, gain: f64, bias: f64, shape: i32, aa: i32, sr: f64): void {
+  shaper.reset();
+  const m = lim(n) >> 1;
+  for (let i = 0; i < m; i++) {
+    const x = amp * sinTurns(<f64>i * hz / sr);
+    if (aa != 0) { out(i, shaper.process(x, gain, bias, shape)); out(m + i, shaper.dry); }
+    else { out(i, shapeOf(shape, gain * x + bias)); out(m + i, x); }
+  }
+}
+export function shapeAt(shape: i32, x: f64): f64 { return shapeOf(shape, x); }
+export function shapeAdAt(shape: i32, x: f64): f64 { return shapeAdOf(shape, x); }
 
 function abort(message: usize, file: usize, line: u32, column: u32): void { unreachable(); }

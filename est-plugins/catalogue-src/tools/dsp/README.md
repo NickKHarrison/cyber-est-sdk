@@ -21,6 +21,7 @@ and [docs/releases/1.651.md](../../../../docs/releases/1.651.md) (review 2, area
 | `filter.ts` | `OnePole`, `Biquad`, `Mode` | Filters whose states never sink to subnormal numbers |
 | `flush.ts` | `flush`, `DENORMAL_FLOOR` | The floor every block flushes at: 1e-20 |
 | `granular.ts` (1.711) | `GrainSource`, `GrainWindows`, `GrainPool`, `GrainScheduler`, `Playhead`, `semitoneRatio` | Band-limited reads through mip levels; grains windowed from 0 to 0 and started on their frame; fixed caps that refuse, never steal; spray seeded by the grain's place; tape as Hann grains at an overlap of 2 |
+| `shaper.ts` (1.1008) | `Shaper4x`, `Over4`, `Halfband`, the curves `padeClip`, `hardClip`, `triFold` and their antiderivatives | A clip or fold runs four times oversampled with first-order antiderivative anti-aliasing, and a dry signal mixed with it goes through the same filters (`.dry`), so nothing folds back or combs. Imported from its own file, never `index.ts` |
 
 ## Using it
 

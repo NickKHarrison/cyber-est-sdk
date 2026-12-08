@@ -1,6 +1,6 @@
-import { Descriptor, Echo, Effect, Lfo, Param, alloc, beats, choice, drive, isReady, mix, param, start } from "sound1";
+import { Descriptor, Drive, Echo, Effect, Lfo, Param, alloc, beats, choice, isReady, mix, param, start } from "sound2";
 
-export { clap_entry, free } from "sound1";
+export { clap_entry, free } from "sound2";
 export function malloc(size: usize): usize {
   if (!isReady()) start(new Descriptor("com.example.tape-echo", "Tape Echo", "Me", "1.0.0"), parameters(), new TapeEcho());
   return alloc(size);
@@ -24,9 +24,13 @@ function parameters(): Param[] {
   ];
 }
 
+// Signal flow: input -> Drive (anti-aliased, a little warmth) -> Echo (the repeats alone) = wet.
+// Output = mix(input, wet, Mix): the wet is only repeats, so the dry needs no lining up.
 class TapeEcho extends Effect {
   left: Echo = new Echo(2.0);       // up to 2 seconds
   right: Echo = new Echo(2.0);
+  warmL: Drive = new Drive();
+  warmR: Drive = new Drive();
   wow: Lfo = new Lfo();
 
   // Runs once a sample. The input is in this.l and this.r: leave the output there.
@@ -40,8 +44,8 @@ class TapeEcho extends Effect {
     time *= 1.0 + 0.004 * param(WOBBLE) * this.wow.sine(0.7);
     const fb = param(FEEDBACK), tone = param(TONE);
     // Echo returns the repeats alone; it keeps the feedback safe and tells Cyber how long it rings.
-    const el = this.left.process(drive(this.l, 0.2), time, fb, tone);
-    const er = this.right.process(drive(this.r, 0.2), time * 1.01, fb, tone);
+    const el = this.left.process(this.warmL.process(this.l, 0.2), time, fb, tone);
+    const er = this.right.process(this.warmR.process(this.r, 0.2), time * 1.01, fb, tone);
     this.l = mix(this.l, el, param(MIX));
     this.r = mix(this.r, er, param(MIX));
   }

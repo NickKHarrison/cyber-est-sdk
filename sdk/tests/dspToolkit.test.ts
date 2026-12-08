@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { standInInstance } from '../../src/audio/est/install/conformance';
 import { countDenormals, DENORMAL_COUNTER } from '../../src/audio/est/review/denormals';
+import { aliasFrequencies, amplitudeSpectrum, peakNear } from '../../src/audio/est/review/signalMeasures';
 import { findAsc } from '../packages/tools/src/index';
 import { estShim } from '../testing/golden';
 import { conform, packed, repo, type Packed } from './helpers';
@@ -539,5 +540,49 @@ describe('declick and ramps', () => {
     }
     expect(doneAt).toBe(0.03 * SR - 1);
     expect(maxStep).toBeLessThan(1 / (0.03 * SR) + 1e-12);
+  });
+});
+
+/**
+ * 1.1008: the anti-aliased shaper (tools/dsp/shaper.ts, `Shaper4x`): the add-time checks' EST-C041 tone (15 kHz at
+ * -1 dBFS, 48 kHz, every harmonic past Nyquist) at 12 dB of gain, the worst spur where a harmonic folds back, against
+ * the same curve run plainly. GRITMINER 1.0.3's Soft shape at its default Drive was the plain one (-16 dBFS after its
+ * makeup and Output).
+ */
+describe('the anti-aliased shaper (1.1008)', () => {
+  const N = 16384;
+  const worstSpur = (aa: number, shape: number, gain = 4, bias = 0) => {
+    const settle = 4096;
+    P.shaperTone!(2 * (settle + N), 15000, 10 ** (-1 / 20), gain, bias, shape, aa, SR);
+    const y = Float32Array.from(outOf(settle + N));
+    const spec = amplitudeSpectrum(y, settle, N);
+    return Math.max(...aliasFrequencies(15000, SR).map(hz => peakNear(spec, hz, SR, N)));
+  };
+  // Measured: Soft -73.9, Hard -72.8, Fold -55.0 dBFS (plain -9.7, -8.5, -5.9); the bounds keep a few dB.
+  it.each([[0, 'Soft', -70], [1, 'Hard', -68], [2, 'Fold', -50]] as const)('%s (%s): the folded spurs fall under %d dBFS (the plain curve: over -30)', (shape, _name, bound) => {
+    const plain = db(worstSpur(0, shape));
+    const aa = db(worstSpur(1, shape));
+    if (process.env.EST_DSP_REPORT) console.log(`[shaper] ${_name}: plain ${plain.toFixed(1)} dBFS, Shaper4x ${aa.toFixed(1)} dBFS`);
+    expect(plain).toBeGreaterThan(-30);
+    expect(aa).toBeLessThan(bound);
+  });
+  it('each antiderivative\'s slope is its curve (so the mean over a step is the curve\'s mean), continuous across the fold\'s periods', () => {
+    for (const shape of [0, 1, 2]) {
+      for (let x = -9; x <= 9; x += 0.0371) {
+        const h = 1e-5;
+        const slope = (P.shapeAdAt!(shape, x + h) - P.shapeAdAt!(shape, x - h)) / (2 * h);
+        expect(Math.abs(slope - P.shapeAt!(shape, x)), `shape ${shape} at ${x}`).toBeLessThan(1e-4);
+      }
+    }
+    for (const edge of [-7, -3, 1, 5, 9]) expect(Math.abs(P.shapeAdAt!(2, edge + 1e-9) - P.shapeAdAt!(2, edge - 1e-9))).toBeLessThan(1e-8);
+  });
+  it('where the curve is a straight line the shaped output is the dry path, sample for sample (a mix never combs)', () => {
+    const n = 4000;
+    P.shaperTone!(2 * n, 1000, 0.5, 1, 0, 1, 1, SR);
+    const o = outOf(2 * n);
+    let worst = 0;
+    for (let i = 0; i < n; i++) worst = Math.max(worst, Math.abs(o[i]! - o[n + i]!));
+    expect(worst).toBeLessThan(1e-12);
+    expect(Math.max(...Array.from(o.slice(n, 2 * n), Math.abs))).toBeGreaterThan(0.45);
   });
 });

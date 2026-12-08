@@ -1,6 +1,6 @@
-import { Adsr, Descriptor, Filter, Instrument, Noise, Osc, Param, Voice, alloc, drive, isReady, param, start } from "sound1";
+import { Adsr, Descriptor, Drive, Filter, Instrument, Noise, Osc, Param, Voice, alloc, isReady, mix, param, start } from "sound2";
 
-export { clap_entry, free } from "sound1";
+export { clap_entry, free } from "sound2";
 export function malloc(size: usize): usize {
   if (!isReady()) start(new Descriptor("com.example.drum-box", "Drum Box", "Me", "1.0.0"), parameters(), new DrumBox());
   return alloc(size);
@@ -21,6 +21,9 @@ function parameters(): Param[] {
     new Param(DRIVE, "Drive").range(0, 1).default(0.2),
   ];
 }
+
+// Signal flow: each hit (kick, snare or hat by key) x velocity -> the kit's amp envelope.
+// The mix of the hits -> Drive (anti-aliased, one per side), blended with its .dry by the same amount.
 
 // One drum hit. Keys below 48 are kicks, 48 to 59 snares, 60 and up hats.
 class Hit extends Voice {
@@ -51,12 +54,20 @@ class Hit extends Voice {
       this.amp.perc(0.001, (0.05 + (key - 60.0) * 0.03) * long);
       out = this.filter.highpass(this.noise.white(), 6000.0 * tune, 0.3 + 0.5 * param(SNAP));
     }
-    return drive(out * this.velocity, param(DRIVE));
+    return out * this.velocity;
   }
 }
 
 class DrumBox extends Instrument<Hit> {
+  driveL: Drive = new Drive();
+  driveR: Drive = new Drive();
   constructor() { super(12); }
+  tick(): void {
+    const amount = param(DRIVE);
+    const l = this.driveL.process(this.l, amount), r = this.driveR.process(this.r, amount);
+    this.l = mix(this.driveL.dry, l, amount);   // at Drive 0 the hits pass unchanged
+    this.r = mix(this.driveR.dry, r, amount);
+  }
 }
 
 function abort(message: usize, file: usize, line: u32, column: u32): void { unreachable(); }

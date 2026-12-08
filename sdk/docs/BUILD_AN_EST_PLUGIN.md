@@ -134,6 +134,7 @@ Every check: [validator-rules.md](validator-rules.md).
 - An instrument, a sampler, a note effect, the cookbook: [templates.md](templates.md), [cookbook.md](cookbook.md).
 - Your own page as the plugin's window: `est new … --ui` ([ui.md](ui.md)).
 - C or C++ you already have: `npx @cyber-est/cli port <folder>` ([Port your plugin](PORT_YOUR_VST.md)).
+- A sound that holds up (aliasing, clicks, DC, levels): [Sound that holds up](SOUND_QUALITY.md).
 
 ## Paste this into your assistant
 

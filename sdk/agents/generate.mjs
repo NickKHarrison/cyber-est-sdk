@@ -173,8 +173,8 @@ export const fileMarker = (path) => `=== file: ${path} ===`;
 export function onePromptParts(root, sections) {
   const tags = new Set(['as', 'effect', 'instrument', 'notes', 'prompt']);
   const ex = (rel) => read(root, `${PROMPT_EXAMPLE}/${rel}`).trim();
-  // 1.911: the sound is built on the sound kit (sdk/as/sound1): the example's sound file is the prompt
-  // example's own, the instrument's is the kit's poly synth example (sdk/tests/soundKit.examples.test.ts builds both).
+  // 1.911: the sound is built on the sound kit (1.1005.0: sdk/as/sound2): the example's sound file is the prompt
+  // example's own, the instrument's is the kit's poly synth example (sdk/tests/sound2.examples.test.ts builds both).
   const sawPoly = (rel) => read(root, `${SOUND_EXAMPLES}/saw-poly/${rel}`).trim();
   const library = (sections.get('prompt-sound-kit') ?? '').trim();
   if (!library) throw new Error(`${SOURCE} has no prompt-sound-kit section`);
@@ -195,9 +195,9 @@ export function onePromptParts(root, sections) {
       fileMarker('ui/style.css'),
       fileMarker('ui/ui.js'),
       '',
-      'I will paste your whole answer into Cyber in one go, so: one code block only, no file left out, no "unchanged" or "..." placeholders, no build steps, and at most a line or two of talk outside the block. If I come back with errors, answer the same way, with every file again. Keep comments short so the answer is not cut off before the last file.',
+      'I paste your whole answer into Cyber in one go: one code block only, no file left out, no "unchanged" or "..." placeholders, no build steps, a line or two of talk at most. If I come back with errors, answer the same way, every file again. Keep comments short so the answer is not cut off.',
     '',
-    'A FILE TO DOWNLOAD. If you can run code or create files, ALSO make the plugin as one file for me to download, named after the plugin (for example `glow-filter.est`): a zip of exactly the same five files at its top level, with nothing compiled in it. Give me the file and say "Drop this file on Cyber". Still show the code block above, in case the download does not work. In Python:',
+    'A FILE TO DOWNLOAD. If you can run code or create files, ALSO make the plugin as one file to download, named after it (for example `glow-filter.est`): a zip of the same five files at its top level, nothing compiled. Give me the file, say "Drop this file on Cyber", and still show the code block. In Python:',
     '',
     'import re, zipfile',
     "answer = r'''<the code block's text, exactly as you show it, from the first === line>'''",
@@ -231,7 +231,7 @@ export function onePromptParts(root, sections) {
       fileMarker('ui/ui.js'),
       ex('ui/ui.js'),
       '',
-      'THE SAME FOR AN INSTRUMENT (eight voices of two saws through a filter). Only its first two files are shown: its window is made the same way as the effect\'s. For an instrument, change this one into mine:',
+      'THE SAME FOR AN INSTRUMENT (eight voices of two saws through a filter, a drive on their mix). Only its first two files are shown: its window is made the same way as the effect\'s. For an instrument, change this one into mine:',
       '',
       fileMarker('est.json'),
       sawPoly('est.json'),
@@ -241,7 +241,7 @@ export function onePromptParts(root, sections) {
       '',
     ]),
     library: lines([
-      'THE "sound1" KIT (everything the sound code may import; numbers are `f64` unless a type is shown):',
+      'THE "sound2" KIT (everything the sound code may import; numbers are `f64` unless a type is shown):',
       '',
       library,
     ]),
