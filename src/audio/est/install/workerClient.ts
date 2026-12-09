@@ -153,6 +153,8 @@ export async function addChecksInWorker(bytes: ArrayBuffer, opts: { expectHash?:
   const worker = await spawn();
   let cancel: (() => void) | null = null;
   try {
+    // 1.1023: an abort while the new Worker waited out its start (`spawn`'s grace after a timeout) is heard here, before any work is asked.
+    if (opts.signal?.aborted) throw new EstWorkerError('worker', 'the checks were cancelled');
     const budgetMs = opts.budgetMs ?? 4000;
     const asked = ask(worker, { type: 'checks', bytes, expectHash: opts.expectHash ?? null, budgetMs, ...(opts.only ? { only: opts.only } : {}), ...(opts.named ? { named: opts.named } : {}) }, opts.named ? [bytes, opts.named] : [bytes], budgetMs + CHECKS_GRACE_MS, () => {});
     const aborted = new Promise<never>((_, reject) => {

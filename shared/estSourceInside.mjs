@@ -68,12 +68,16 @@ const SEGMENT = /^[A-Za-z0-9._-]+$/;
 
 /**
  * Whether `path` (relative, `/`-separated) of a plugin folder goes inside by the built-in rule: not
- * build output, a lock file, a built bundle or module, Cyber's `ui/est-ui.js`, a dot-file but
- * `.gitignore`, and only a path the strict reader takes inside `source/` (at most 255 characters).
+ * build output, a lock file, a built bundle or module, Cyber's `ui/est-ui.js`, a dot-file but `.gitignore` (and
+ * 1.1018 `.cargo/config.toml`), and only a path the strict reader takes inside `source/` (at most 255 characters).
  * @param {string} path
  */
 export function folderPathIncluded(path) {
   if (typeof path !== 'string' || !path || path.includes('\\')) return false;
+  // 1.1018: a Rust plugin's `.cargo/config.toml` holds its link flags (the exported, growable table, the
+  // stack and memory limits EST needs): without it a rebuild from the source builds but is not an EST
+  // module. Only that file (and its older name `config`): never `.cargo/credentials.toml`.
+  if (CARGO_CONFIGS.has(path)) return true;
   const parts = path.split('/');
   const base = parts[parts.length - 1] ?? '';
   if (parts.some(s => !SEGMENT.test(s) || s === '.' || s === '..')) return false;
@@ -83,18 +87,48 @@ export function folderPathIncluded(path) {
   return `${SOURCE_DIR}${path}`.length <= 255;
 }
 
-/** A `.gitignore`-shaped pattern as a test of a relative path. @param {string} line */
+/** A Rust plugin's build settings: the only files under a dot-folder that go inside. */
+const CARGO_CONFIGS = new Set(['.cargo/config.toml', '.cargo/config']);
+
+/**
+ * Whether a plugin folder's sub-folder `dir` (relative, `/`-separated) is walked for its source: a
+ * folder whose files the rule could take (`folderPathIncluded`), and `.cargo` for its config alone.
+ * @param {string} dir
+ */
+export function folderWalked(dir) {
+  return dir === '.cargo' || folderPathIncluded(`${dir}/x`);
+}
+
+/**
+ * A glob's regular expression body, `*` and `?` within a segment and `**` as git reads it (1.1018: a
+ * leading `**` segment and a middle one also match no folder at all, so `**` + `/*.wav` takes a WAV at
+ * the root and `a/**` + `/b` takes `a/b`; a trailing one takes everything inside).
+ * @param {string} p
+ */
+function globBody(p) {
+  const lit = (part) => part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
+  const segs = p.split('/');
+  return segs.map((seg, i) => {
+    const last = i === segs.length - 1;
+    if (seg === '**') return last ? '.*' : '(?:.*/)?';
+    return seg.split('**').map(lit).join('.*') + (last ? '' : '/');
+  }).join('');
+}
+
+/** A `.gitignore`-shaped pattern as a test of a relative path, and whether it takes a path back (`!`). @param {string} line */
 function patternOf(line) {
   let p = line.trim();
-  if (!p || p.startsWith('#') || p.startsWith('!')) return null;
+  if (!p || p.startsWith('#')) return null;
+  const negate = p.startsWith('!');
+  if (negate) p = p.slice(1);
   const dirOnly = p.endsWith('/');
   if (dirOnly) p = p.slice(0, -1);
-  const anchored = p.startsWith('/') || p.slice(0, -1).includes('/');
+  const anchored = p.includes('/');
   if (p.startsWith('/')) p = p.slice(1);
   if (!p) return null;
-  const re = new RegExp(`^${p.split('**').map(part => part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')).join('.*')}$`);
+  const re = new RegExp(`^${globBody(p)}$`);
   /** @param {string} path */
-  return (path) => {
+  const test = (path) => {
     const parts = path.split('/');
     if (anchored) {
       // The pattern from the folder's root: the path itself, or a folder above it.
@@ -107,17 +141,26 @@ function patternOf(line) {
     // A bare name: any segment (a folder's only when it names a folder above the file).
     return parts.some((s, i) => re.test(s) && (!dirOnly || i < parts.length - 1));
   };
+  return { test, negate };
 }
 
 /**
  * The folder's own ignore lists (`.gitignore`, `.estignore`: one pattern a line, `#` comments, a
- * trailing `/` a folder, a leading `/` the folder's root, `*`, `**` and `?`; `!` is not read) as one test.
+ * trailing `/` a folder, a pattern with a `/` from the folder's root, `*`, `**` and `?`) as one test.
+ * 1.1018: as git reads them, the last pattern that matches decides, so a `!` line takes back what an
+ * earlier one left out (`*.wav`, then `!assets/*.wav`: a sampler's sounds stay in its source); a file in
+ * a folder left out stays out, as in git (`readSourceFiles` never walks that folder).
  * @param {string[]} texts
  * @returns {(path: string) => boolean} whether `path` is ignored
  */
 export function ignoreMatcher(texts) {
   const tests = texts.flatMap(t => String(t).split(/\r?\n/)).map(patternOf).filter(t => t !== null);
-  return (path) => tests.some(t => t(path));
+  return (path) => {
+    let ignored = false;
+    // Only a pattern that would change the answer is asked: the same as the last match deciding.
+    for (const t of tests) if (t.negate === ignored && t.test(path)) ignored = !t.negate;
+    return ignored;
+  };
 }
 
 const GENERATED_SAMPLES = /^(?:\/\/!?|#)\s*Generated by tools\/embed-samples\.mjs/;

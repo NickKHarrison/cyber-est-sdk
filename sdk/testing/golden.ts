@@ -174,8 +174,14 @@ export function compareGolden(a: Float32Array, b: Float32Array): { maxDiff: numb
   if (a.length !== b.length) return { maxDiff: Infinity, at: -1 };
   let maxDiff = 0, at = -1;
   for (let i = 0; i < a.length; i++) {
-    const d = Math.abs(a[i]! - b[i]!);
-    if (!(d <= maxDiff)) { maxDiff = d; at = i; }
+    const x = a[i]!, y = b[i]!;
+    // 1.1018: a sample that is not a number on one side only is as far as can be (Infinity). Before, its
+    // NaN became the largest difference and the next sample's 0 replaced it (`!(0 <= NaN)`), so a render
+    // with one NaN passed `est test` against a clean golden. The same value (NaN or ±Infinity) both sides: 0.
+    const same = x === y || (Number.isNaN(x) && Number.isNaN(y));
+    const raw = same ? 0 : Math.abs(x - y);
+    const d = Number.isNaN(raw) ? Infinity : raw;
+    if (d > maxDiff) { maxDiff = d; at = i; }
   }
   return { maxDiff, at };
 }

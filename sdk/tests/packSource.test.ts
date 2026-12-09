@@ -6,7 +6,7 @@
  * its script. The validator's EST-B018 warns, never fails, on a bundle without it.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -81,6 +81,32 @@ describe('est pack puts the source inside (1.1009)', () => {
     const rust = readSourceFiles(repo('sdk/templates/sampler-rust'));
     expect(Object.keys(rust)).not.toContain('source/src/samples.rs');
     expect(new TextDecoder().decode(rust['source/BUILD.md'])).toContain('- Language: Rust');
+  });
+
+  it('1.1018: a Rust folder carries .cargo/config.toml (its EST link flags), never another .cargo file', () => {
+    const dir = join(tmp, 'rust-cargo');
+    cpSync(repo('sdk/templates/effect-rust'), dir, { recursive: true, filter: (p) => !/[\\/]target([\\/]|$)/.test(p) });
+    writeFileSync(join(dir, '.cargo', 'credentials.toml'), '[registry]\ntoken = "secret"\n');
+    const files = readSourceFiles(dir);
+    // Before: the dot-folder was never walked, so a rebuild from the source made a module with no
+    // exported table and no memory limit (not an EST module).
+    expect(new TextDecoder().decode(files['source/.cargo/config.toml'])).toContain('--export-table');
+    expect(Object.keys(files)).not.toContain('source/.cargo/credentials.toml');
+    expect(new TextDecoder().decode(files['source/BUILD.md'])).toContain('`.cargo/config.toml`');
+  });
+
+  it('1.1018: a .gitignore\'s `!` line keeps what it takes back (a sampler\'s own sounds)', () => {
+    const dir = join(tmp, 'neg');
+    mkdirSync(join(dir, 'assembly'), { recursive: true });
+    mkdirSync(join(dir, 'assets'), { recursive: true });
+    writeFileSync(join(dir, 'est.json'), '{}');
+    writeFileSync(join(dir, 'assembly', 'index.ts'), '');
+    writeFileSync(join(dir, '.gitignore'), '*.wav\n!assets/*.wav\n');
+    writeFileSync(join(dir, 'bounce.wav'), new Uint8Array(8));
+    writeFileSync(join(dir, 'assets', 'kick.wav'), new Uint8Array(8));
+    const paths = Object.keys(readSourceFiles(dir));
+    expect(paths).toContain('source/assets/kick.wav');
+    expect(paths).not.toContain('source/bounce.wav');
   });
 
   it('a source past the limit is refused in words naming the largest files', () => {

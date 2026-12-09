@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { EST_UI_FILE, referencesEstUi, withEstUi } from '../../ui/copyRule.mjs';
-import { SOURCE_DIR, SOURCE_FOLDER_LIMITS, SOURCE_IGNORE_FILE, SOURCE_LICENCE, SOURCE_LICENCE_NAME, SOURCE_NOTE, folderPathIncluded, ignoreMatcher, isGeneratedSampleTable, licenceFileOf, sourceNote, withSourceLicence } from '../../../../shared/estSourceInside.mjs';
+import { SOURCE_DIR, SOURCE_FOLDER_LIMITS, SOURCE_IGNORE_FILE, SOURCE_LICENCE, SOURCE_LICENCE_NAME, SOURCE_NOTE, folderPathIncluded, folderWalked, ignoreMatcher, isGeneratedSampleTable, licenceFileOf, sourceNote, withSourceLicence } from '../../../../shared/estSourceInside.mjs';
 
 /** @param {Uint8Array} bytes */
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -206,7 +206,7 @@ const MiB = 1024 * 1024;
  * 1.1009 (EST is an open format, shared/estSourceInside.mjs): **a plugin folder's source as it goes
  * inside its `.est`**, at `source/<path>` with the source note `source/BUILD.md`: every file of the folder
  * but what the shared rule leaves out (build output, lock files, built bundles and modules, golden
- * renders, Cyber's `ui/est-ui.js`, dot-files but `.gitignore`), what the folder's own `.gitignore` and
+ * renders, Cyber's `ui/est-ui.js`, dot-files but `.gitignore` and `.cargo/config.toml`), what the folder's own `.gitignore` and
  * `.estignore` name, and a sampler's generated sample table when `tools/embed-samples.mjs` is there to
  * make it again. Throws in words past `SOURCE_FOLDER_LIMITS`, naming the largest files. 1.1010: a folder
  * with no licence file at its root (LICENSE, LICENCE, COPYING…) gets `source/LICENSE`, MIT, naming est.json's
@@ -226,7 +226,7 @@ export function readSourceFiles(dir) {
       const st = lstatSync(p); // a link is never followed (out of the folder, or round in a loop)
       if (st.isDirectory()) {
         // A folder the rule or the ignore lists leave out is never walked (node_modules, target/).
-        if (!folderPathIncluded(`${rel}/x`) || ignored(`${rel}/x`)) continue;
+        if (!folderWalked(rel) || ignored(`${rel}/x`)) continue;
         visit(p);
       } else if (st.isFile() && folderPathIncluded(rel) && !ignored(rel)) all.push(rel);
     }
