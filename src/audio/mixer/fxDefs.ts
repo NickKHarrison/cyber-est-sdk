@@ -6,7 +6,7 @@
  */
 
 import { LOOPGRAB_LENGTHS, LOOPGRAB_REPEATS } from './loopGrabCore';
-import { CYBER_NAMES, CYBER_PARAMS, CYBER_TYPES, LEGACY_LIMITER_STYLE, LIMITER_KEPT_KEYS, LIMITER_STYLES, migrateCyberParams, NEW_SLOT_PARAMS, type CyberType } from './cyberDefs';
+import { CYBER_NAMES, CYBER_PARAMS, CYBER_TYPES, LEGACY_LIMITER_STYLE, LIMITER_DEFAULT_OVERSAMPLE, LIMITER_KEPT_KEYS, LIMITER_OVERSAMPLE, LIMITER_STYLES, migrateCyberParams, NEW_SLOT_PARAMS, type CyberType } from './cyberDefs';
 import { sanitiseEstBlock, type EstSlotBlock } from '../est/slot';
 import { holdNewer, keepExtras, newerOf, unwrapNewer } from '../../lib/forwardFields';
 import { FX_SLOT_FIELDS } from '../../sequencer/songFields';
@@ -278,6 +278,9 @@ export const FX_DEFS: Readonly<Record<FxType, FxDef>> = Object.freeze({
     { key: 'lowCut', label: 'Low cut', min: REVERB_LOW_CUT_MIN, max: 2000, default: REVERB_LOW_CUT_MIN, log: true, unit: 'Hz' },
     { key: 'highCut', label: 'High cut', min: 1000, max: REVERB_HIGH_CUT_MAX, default: REVERB_HIGH_CUT_MAX, log: true, unit: 'Hz' },
     { key: 'early', label: 'Early', min: 0, max: 1, default: 1, choices: ['Off', 'On'] },
+    // 1.1029 (CYB-005): Light convolves the tail once, in mono, at about half the cost (reverb.ts'
+    // `reverbLight`). Its default is Full, what every slot played before, so a saved slot keeps its sound.
+    { key: 'quality', label: 'Quality', min: 0, max: 1, default: 0, choices: ['Full', 'Light'], automatable: false },
   ] },
   // 1.8: the Ducker's attack and release shape a curve (not automatable); the rest are AudioParams.
   ducker: { type: 'ducker', name: 'Ducker', blurb: 'Turns this track down while another track (the key) plays: sidechain pumping.', params: [
@@ -294,6 +297,9 @@ export const FX_DEFS: Readonly<Record<FxType, FxDef>> = Object.freeze({
     { key: 'ceiling', label: 'Ceiling', min: -12, max: 0, default: -0.3, unit: 'dB' },
     { key: 'release', label: 'Release', min: 0.01, max: 1, default: 0.1, log: true, unit: 's' },
     { key: 'style', label: 'Style', min: 0, max: LIMITER_STYLES.length - 1, default: LEGACY_LIMITER_STYLE, choices: LIMITER_STYLES },
+    // 1.1029 (CYB-005): the mastering styles' true-peak oversampling, as the Cyber Limiter's. Its default
+    // is the 4× every slot played before, so a slot saved without it sounds as it did; Legacy ignores it.
+    { key: 'oversample', label: 'True peak', min: 0, max: LIMITER_OVERSAMPLE.length - 1, default: LIMITER_DEFAULT_OVERSAMPLE, choices: LIMITER_OVERSAMPLE, automatable: false },
   ] },
   // 1.201: sample-rate and bit-depth reduction (the `cyber-bitcrusher` worklet, bitcrusherWorklet.ts;
   // before the processors are registered, a quantising WaveShaper for the bits only). Bits and

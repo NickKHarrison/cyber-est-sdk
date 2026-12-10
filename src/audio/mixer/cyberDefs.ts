@@ -51,6 +51,8 @@ export const LIMITER_STYLE_BLURBS: readonly string[] = [
 
 /** The true-peak oversampling choices, by their `oversample` value. */
 export const LIMITER_OVERSAMPLE = ['Off', '2×', '4×', '8×'] as const;
+/** 1.1029: the oversampling a slot without the choice plays at (4×, the worklet's default, as before). */
+export const LIMITER_DEFAULT_OVERSAMPLE = 2;
 
 /** A loudness target the meter shows: from the Export dialog's presets (`loudnessPresets.ts`). */
 export interface LimiterTarget { id: string; label: string; lufs: number | null; truePeakDb: number | null }
